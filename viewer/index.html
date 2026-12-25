@@ -91,6 +91,13 @@
     .node.well-high { fill: #3dba80; filter: url(#glow-strong); animation: well-pulse 1.4s ease-in-out infinite; }
     @keyframes well-pulse { 0%,100% { opacity:1; } 50% { opacity:.65; } }
 
+    /* ── physics energy overlay (wave-gpu.js) ────────────────────── */
+    .node.phys-low  { stroke: var(--blue); stroke-width: 2.5; }
+    .node.phys-mid  { stroke: var(--blue); stroke-width: 3.5; filter: url(#glow); }
+    .node.phys-high { stroke: var(--blue); stroke-width: 5; filter: url(#glow-strong);
+                      animation: phys-pulse 0.6s ease-in-out infinite; }
+    @keyframes phys-pulse { 0%,100% { stroke-opacity:1; } 50% { stroke-opacity:.25; } }
+
     /* ── well strip — floating bottom-left ───────────────── */
     #well-strip {
       position: absolute; bottom: 16px; left: 16px;
@@ -3028,5 +3035,46 @@
 <script src="profiles.js"></script>
 <script src="routes.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+<!-- Physics compute: WebGPU → WebGL2 → CPU -->
+<script src="wave-gpu.js"></script>
+<script>
+(function () {
+  var TILES = { svPop: 'sv-pop', svYax: 'sv-yax', svSek: 'sv-sek' };
+  var LEVELS = ['phys-low', 'phys-mid', 'phys-high'];
+
+  function updatePhysicsTiles(gpu) {
+    var e = gpu.getTileEnergies();
+    var vals = { svPop: e.svPop, svYax: e.svYax, svSek: e.svSek };
+    for (var key in TILES) {
+      var el = document.getElementById(TILES[key]);
+      if (!el) continue;
+      var v = vals[key] || 0;
+      el.classList.remove('phys-low', 'phys-mid', 'phys-high');
+      if      (v > 0.8) el.classList.add('phys-high');
+      else if (v > 0.5) el.classList.add('phys-mid');
+      else if (v > 0.2) el.classList.add('phys-low');
+    }
+  }
+
+  function startPhysicsLoop(gpu) {
+    setInterval(function () {
+      gpu.step(2);
+      updatePhysicsTiles(gpu);
+    }, 60);
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var gpu = new WaveGPU();
+    window._waveGPU = gpu;
+    gpu.init().then(function () {
+      console.info('[WaveGPU] backend:', gpu.backend);
+      startPhysicsLoop(gpu);
+    }).catch(function (err) {
+      console.warn('[WaveGPU] init failed:', err);
+    });
+  });
+})();
+</script>
 </body>
 </html>
