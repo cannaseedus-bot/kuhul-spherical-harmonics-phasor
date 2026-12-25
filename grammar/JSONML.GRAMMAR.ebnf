@@ -1,0 +1,270 @@
+(* =========================================================== *)
+(*  JSONML.GRAMMAR.ebnf — §14 route methods + §21 phase       *)
+(*  Sources: spec/JSONML.SPEC.md §14.1, §14.2, §21            *)
+(*  Contracts: contracts/routes.jsonl                         *)
+(*             contracts/phase-control.contracts.jsonl        *)
+(* =========================================================== *)
+
+(* §14.2 — Route declarations with method and path *)
+(* The existing route production gains method + path fields.   *)
+route       = { "@route" ":" "{" "id" ":" ROUTE "," "method" ":" METHOD ","
+              "path" ":" PATH "," "kind" ":" STRING ","
+              "sig" ":" "{" "in" ":" TYPE "," "out" ":" TYPE "}" "}" } ;
+
+(* LIST is GET on a collection returning Term[]; declared separately so  *)
+(* fs/list and runner/proposals have an explicit method, not an overload. *)
+METHOD      = "GET" | "POST" | "PUT" | "DELETE" | "LIST" ;
+
+PATH        = "/" segment { "/" segment } ;
+(* PATH segments may include :param tokens for REST path variables. *)
+
+(* Route domain — restricts what methods a tool namespace may expose *)
+route_domain = { "@domain" ":" "{" "id" ":" STRING ","
+               "methods" ":" "[" METHOD { "," METHOD } "]" "}" } ;
+
+(* Phase labels: metadata on categories and folds, not a new node *)
+phase       = "Pop" | "Wo" | "Yax" | "Sek" | "Ch'en" | "Xul" ;
+phase_meta  = { "@phase" ":" "{" "name" ":" phase ","
+              "role" ":" STRING "," "ops" ":" "[" STRING { "," STRING } "]" "}" } ;
+
+(* Operator pairs: control flow as phase-straddling declarations *)
+(* kind = "control" for IF/THEN/ELSE/FALLBACK; "long_jump" for CAUSE/CONTRAST *)
+operator_pair = { "@operator_pair" ":" "{" "name" ":" STRING ","
+                "detect_phase" ":" phase "," "emit_phase" ":" phase ","
+                [ "node" ":" STRING "," ] "kind" ":" STRING "}" } ;
+
+(* Phase gate: a tool call, gated by @assert or @if — never a grammar primitive *)
+phase_gate  = { "@invoke" ":" "{" "tool" ":" "phase.gate" ","
+              "args" ":" "{" "gate" ":" STRING ","
+              "state" ":" node "}" "}" } ;
+
+(* Phase-scoped domain declaration *)
+phase_domain = { "@domain" ":" "{" "id" ":" STRING ","
+               "phases" ":" "[" phase { "," phase } "]" ","
+               "kind" ":" "phase_labels" ","
+               "allow" ":" "[" STRING { "," STRING } "]" "}" } ;
+
+(* Verb validity rule: a verb is valid in a fold iff its phase matches the fold's phase.
+   Control-flow verbs (operator_pair) are the sole exception: they straddle two phases. *)
+
+(* Phase-local verbs — phase assignment is metadata, execution is @invoke/@select/@srai *)
+phase_verb = "@context"      (* Wo: bind context *)
+           | "@delegate"     (* Wo: delegate to submicronaut *)
+           | "@isolate"      (* Yax: crystallize single fact *)
+           | "@simplify"     (* Yax: reduce to essential *)
+           | "@contradicts"  (* Sek: collapse alternate branch *)
+           | "@redirects_to" (* Ch'en: redirect on verify failure *)
+           | "@call"         (* Pop: invoke pattern match *)
+           | "@has_a"        (* Pop: relational existence check *)
+           | "@is_a"         (* Pop/Yax: relational typing *)
+           | "@fallback"     (* Xul: fallback write path *)
+           ;
+
+(* Score(k) — diagnostic tool only; never an implicit routing axis *)
+score_invoke = "@invoke" ":" "{" "tool" ":" "graph.score" ","
+               "args" ":" "{" "k" ":" INTEGER "}" "}" ;
+
+(* =========================================================== *)
+(*  §22 — Analogy frames and FIELD-µ                           *)
+(*  Sources: GYROSCOPE.md §WCR, grammar/frames/                *)
+(*           field-distribution.key-grammar.jsonl              *)
+(* =========================================================== *)
+
+(* Frame is a declared reasoning structure — a coordinate, never a node.    *)
+(* `field-distribution`, `comparative-evidence`, `incongruity-resolution`   *)
+(* are the three registered frames. FIELD-µ = field-distribution frame.     *)
+(* `structure` is an ordered list of structural signatures (verbs/phases),  *)
+(* NOT topic tokens. It is what frame.detect measures proximity to.         *)
+frame_decl  = { "@frame" ":" "{" "name" ":" STRING ","
+              "tile" ":" STRING ","
+              [ "threshold" ":" FLOAT "," ]
+              [ "relation" ":" "{" "A" ":" STRING "," "B" ":" STRING "}" "," ]
+              "structure" ":" "[" STRING { "," STRING } "]" ","
+              "description" ":" STRING "}" } ;
+(* `threshold` is the per-frame cosine score required for frame.detect to    *)
+(* route to this frame. Declared here so changing it is a registry edit,     *)
+(* not a grammar edit. A heterogeneous frame (comparative-evidence) needs a  *)
+(* lower threshold than a tight one (incongruity-resolution). Default: 0.65. *)
+(* Calibration: threshold is a property of (frame × embedding model ×       *)
+(* example set). It must be re-calibrated when any of the three changes.    *)
+(* The fixture's calibration-band rows pin the expected score range so that  *)
+(* calibration drift is detectable before `frame.detect` is deployed.       *)
+(* `relation` is optional but meaningful: A:B :: C:D — the analogy pairing. *)
+(* Routing uses `structure` (phase-sequence proximity).                      *)
+(* Validity uses `relation` (is the A→B mapping preserved in the target?).  *)
+(* A prompt can be ROUTED as an analogy and still FAIL validity if the       *)
+(* pairing does not hold — the gate catches this only when relation present. *)
+
+(* Well binds a named thinking well to a frame and a tile.                  *)
+(* `analogyFrame` is a registry fact; `capturedAxes` is session state.      *)
+(* They are distinct and must never be conflated.                           *)
+well_decl   = { "@well" ":" "{" "id" ":" STRING ","
+              "analogyFrame" ":" STRING "," "tile" ":" STRING "}" } ;
+
+(* `@example` is a registry fact — NOT a match rule, NOT `@category`'s      *)
+(* `@pattern` match axis. The two are different namespaces; this production  *)
+(* uses `@example` to make that unambiguous.                                 *)
+(* `trigger_phase` names the phase step the input activates — may be a      *)
+(* single phase ("accumulate") or a compound ("setup+violate").              *)
+(* `input_shape` is natural-language (not a regex); embedded via <embed>     *)
+(* for cosine scoring. These are the labeled examples frame.detect measures  *)
+(* proximity against. Without @example entries, frame.detect can only        *)
+(* exact-match the frame name; with them it recognizes structural intent     *)
+(* regardless of topic tokens.                                               *)
+(* Aggregation rule: frame.detect scores by MAX cosine over examples per     *)
+(* frame, returns {frame, score, matched_example}. Tie-break: higher max     *)
+(* wins; if equal, declaration order. `matched_example` is the input_shape  *)
+(* that scored highest — returned for auditability ("routed because it       *)
+(* matched 'What is the historical rate of X?'").                            *)
+example_decl = { "@example" ":" "{" "frame" ":" STRING ","
+               "trigger_phase" ":" STRING ","
+               "input_shape" ":" STRING "}" } ;
+
+(* Field sub-type assigns a tile to each domain variant of FIELD-µ.         *)
+(*   data | key | ratio | total  →  sv-yax                                  *)
+(*   play | coverage             →  sv-pop                                  *)
+(*   gravity | gradient          →  sv-sek                                  *)
+field_type_decl = { "@field_type" ":" "{" "name" ":" field_type_name ","
+                  "tile" ":" STRING "}" } ;
+
+field_type_name = "data" | "key" | "ratio" | "total"
+               | "play" | "coverage"
+               | "gravity" | "gradient" ;
+
+(* field_type_name exhaustive tile groupings (must stay in sync with FIELD_TYPES in viewer):
+     data | key | ratio | total  →  sv-yax  (relational / aggregate)
+     play | coverage             →  sv-pop  (spatial / foundational)
+     gravity | gradient          →  sv-sek  (force / collapse dynamics)   *)
+
+(* Center chain tile resolution — precedence order in applyWells:            *)
+(*   1. physicsNodeToTile(node_id, band) — SH physics lattice lookup        *)
+(*   2. FIELD_TYPES[field_type]          — sub-type tile from registry      *)
+(*   3. WELL_NODE[prefix] / tileFromTemplate — category pattern fallback    *)
+(*   4. SVG_NODES[i % 3]                — positional fallback               *)
+(* When both node_id and field_type are present, physicsNodeToTile wins.    *)
+(* Spec asserts they agree (same tile); conflict is a contract violation.   *)
+(* field_type absent → FIELD_TYPES[undefined] = undefined → skip silently. *)
+(*                                                                           *)
+(* Sub-type tile vs frame tile:                                              *)
+(*   frame tile (e.g. sv-yax for field-distribution) is the default        *)
+(*   when no field_type is supplied.                                         *)
+(*   field_type overrides frame tile when present.                           *)
+(*   physicsNodeToTile overrides both; spec asserts agreement.               *)
+(*   Example: field-distribution (sv-yax) + gradient field_type → sv-sek. *)
+
+(* Detection and gate:                                                       *)
+(*   frame.detect reads @frame registry facts (name, tile, structure,       *)
+(*   relation) and @field_type registry facts.                               *)
+(*   It measures structural proximity of input to each frame's `structure`  *)
+(*   phase sequence; returns {name, score} for nearest frame or {name:""}.  *)
+(*   @if gate: same frame → @then (pull); conflict → neither arm (dark);   *)
+(*   frameless (null) → @else; fall through to topic via graph.score /      *)
+(*   semanticCos. relation pair adds a second gate: structure can match      *)
+(*   while the A→B pairing fails — that path aborts, not routes.           *)
+
+(* Frame gate: priority order — frame match first, topic cos fallback.      *)
+(* analogyAlignment returns 1 (match) | 0 (conflict) | null (frameless).   *)
+(* null ?? semanticCos — topic overlap gate, no frame conflict cancellation. *)
+frame_gate  = { "@if" ":" "{" "var" ":" "$frame.name" "," "op" ":" "==" ","
+              "value" ":" STRING ","
+              "@then" ":" template "," "@else" ":" template "}" } ;
+
+(* FIELD-µ body: four-step field-distribution pipeline.                     *)
+(*  1. field.domain  → identify the domain from field_type                  *)
+(*  2. @select       → value function over graph store nodes                *)
+(*  3. field.aggregate / field.gradient → aggregate or rate-of-change       *)
+(*  4. @if field_type == "gradient" → peak ; else → total                   *)
+field_body  = domain_step "," select_step "," aggregate_step "," output_gate ;
+domain_step = "@set" ":" "{" "var" ":" "domain" "," "value" ":"
+              { "@invoke" ":" "{" "tool" ":" "field.domain" ","
+                "args" ":" "{" "type" ":" field_type_name "}" "}" } "}" ;
+select_step = "@set" ":" "{" "var" ":" "values" "," "value" ":"
+              { "@select" ":" "[" triple { "," triple } "]" "}" } "}" ;
+aggregate_step = "@set" ":" "{" "var" ":" "agg" "," "value" ":"
+              { "@invoke" ":" "{" "tool" ":" "field.aggregate" "}" } "}" ","
+              "@set" ":" "{" "var" ":" "grad" "," "value" ":"
+              { "@invoke" ":" "{" "tool" ":" "field.gradient" "}" } "}" ;
+output_gate = { "@if" ":" "{" "var" ":" "field_type" "," "op" ":" "==" ","
+              "value" ":" "gradient" ","
+              "@then" ":" peek_output "," "@else" ":" total_output "}" } ;
+peek_output  = { "@text" ":" "Gradient peak at " } { "@get" ":" "{" "var" ":" "grad.peak" "}" } ;
+total_output = { "@text" ":" "Total: " } { "@get" ":" "{" "var" ":" "agg.total" "}" } ;
+
+(* =========================================================== *)
+(*  §23 — Analogy frames as first-class coordinates            *)
+(*  Sources: GYROSCOPE.md §Δθ, grammar/frames/                 *)
+(*           field-distribution.key-grammar.jsonl              *)
+(* =========================================================== *)
+
+(* `frame.detect` measures structural proximity of an input to a declared   *)
+(* `@frame`. Input is the prompt text; context carries the current topic.   *)
+(* Returns {name, score} for the nearest frame, or {name:"", score:0}.     *)
+(* DECLARED here; not yet implemented. Registry-first order: the detector   *)
+(* can only route to a frame that exists in the @frame registry.            *)
+frame_detect = "@invoke" ":" "{" "tool" ":" "frame.detect" ","
+               "args" ":" "{" "input" ":" template ","
+               "context" ":" "{" "topic" ":" STRING "}" "}" "}" ;
+
+(* Gate priority — identical shape to §22 frame_gate and GYROSCOPE Δθ:     *)
+(*  1. frame.detect → structural match → route to the frame's well (@then). *)
+(*  2. Structural conflict → neither arm — no pull (well goes dark).        *)
+(*  3. Frameless (null) → fall through to topic (graph.score, @else).       *)
+(* "Election forecasting" hits BASEBALL-µ on structure (accumulate/compare) *)
+(* even with zero baseball tokens. Literal baseball goes dark when           *)
+(* currentAnalogy = 'incongruity-resolution' regardless of token overlap.   *)
+frame_route = { "@set" ":" "{" "var" ":" "promptFrame" "," "value" ":" frame_detect "}" ","
+              "@if" ":" "{" "var" ":" "$promptFrame.name" "," "op" ":" "==" ","
+              "value" ":" STRING ","
+              "@then" ":" template "," "@else" ":" template "}" } ;
+
+(* Two-layer model:                                                          *)
+(*   analogyFrame  = reasoning structure (registry fact, declared by @well) *)
+(*   capturedAxes  = topic context at capture time (session state)          *)
+(* These are distinct fields. analogyAlignment gates on the first;          *)
+(* semanticCos gates on the second. Conflict on the first silences the well *)
+(* entirely; the second is only reached when the first returns null.        *)
+
+(* =========================================================== *)
+(*  §24 — Frame trigger examples (@example) and frame.detect   *)
+(*  Sources: grammar/frames/field-distribution.key-grammar.jsonl *)
+(*           grammar/frames/field-distribution.fixture.jsonl    *)
+(* =========================================================== *)
+
+(* `@example` declares a labeled input example for a frame.                 *)
+(* These form the reference set frame.detect scores against.                *)
+(* They are registry facts (checkable via @select before frame.detect        *)
+(* exists) and are distinct from @category's @pattern match axis.           *)
+(*                                                                           *)
+(* frame.detect contract:                                                    *)
+(*   Input:  the incoming prompt.                                            *)
+(*   Embed:  <embed>(prompt) and <embed>(input_shape) for each @example.    *)
+(*   Score:  cosine per example (graph.cosine); max cosine per frame.       *)
+(*     Tie-break within a frame: higher max wins; if equal, declaration     *)
+(*     order. The per-frame score is the max over that frame's examples.    *)
+(*   Return: {frame, trigger_phase, score, matched_example}.                *)
+(*     frame          = the frame name string.                               *)
+(*     trigger_phase  = the trigger_phase of the matched @example.          *)
+(*     score          = the max cosine achieved.                            *)
+(*     matched_example = the input_shape string (NOT an id or embedding).   *)
+(*       "routed because it matched 'What is the win rate of X…'"          *)
+(*       Typed: string. Consumed by @text for explanation.                  *)
+(*   Three-arm gate (threshold per @frame, not inferred):                   *)
+(*     Exactly one frame above its threshold → route to that frame (@then). *)
+(*     Two or more above threshold → CONFLICT → dark (neither pulls).      *)
+(*       Same rule as analogyAlignment == 0. Consistency is intentional:   *)
+(*       the gate is always three-arm (route / conflict / frameless).       *)
+(*     None above threshold → FRAMELESS → @else → topic (graph.score).    *)
+(*                                                                           *)
+(* Phase coverage rule:                                                      *)
+(*   Every phase in @frame.structure must have at least one @example with   *)
+(*   that trigger_phase. A frame with 5 structure phases and 3 examples     *)
+(*   fails the coverage check; the missing phases are auditable via @select. *)
+(*                                                                           *)
+(* The same three-arm gate as §22 and §23:                                  *)
+(*   same frame → @then (pull); conflict → dark; frameless → @else.        *)
+example_detect = "@invoke" ":" "{" "tool" ":" "frame.detect" ","
+                 "args" ":" "{" "input" ":" template "}" "}" ;
+example_result = "{" "frame" ":" STRING ","
+                 "trigger_phase" ":" STRING ","
+                 "score" ":" FLOAT ","
+                 "matched_example" ":" STRING "}" ;

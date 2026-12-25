@@ -1,0 +1,23 @@
+{"@frame":{"name":"comparative-evidence","tile":"sv-yax","threshold":0.62,"relation":{"A":"evidence_accumulation","B":"predictive_weight"},"structure":["accumulate","compare","predict","weight","evidence"],"description":"Evidence accumulation and statistical comparison regardless of subject. BASEBALL-µ analogy frame."}}
+{"@frame":{"name":"incongruity-resolution","tile":"sv-sek","threshold":0.70,"relation":{"A":"setup_tension","B":"punchline_closure"},"structure":["setup","violate","collapse","resolve","punchline"],"description":"Setup tension, Sek-phase collapse, closure through resolution regardless of whether it is funny. JOKE-µ analogy frame."}}
+{"@frame":{"name":"field-distribution","tile":"sv-yax","threshold":0.65,"relation":{"A":"value_function","B":"domain_aggregate"},"structure":["domain","value_function","aggregate","gradient","peak"],"description":"A value distributed across a domain; identify domain, value function, aggregates, gradient, peak/basin. FIELD-µ analogy frame."}}
+{"@well":{"id":"BASEBALL-µ","analogyFrame":"comparative-evidence","tile":"sv-yax"}}
+{"@well":{"id":"JOKE-µ","analogyFrame":"incongruity-resolution","tile":"sv-sek"}}
+{"@well":{"id":"FIELD-µ","analogyFrame":"field-distribution","tile":"sv-yax"}}
+{"@example":{"frame":"comparative-evidence","trigger_phase":"accumulate","input_shape":"What is the win rate of X over the last N seasons?","note":"historical collection; subject-agnostic — fires for any domain with a trackable rate"}}
+{"@example":{"frame":"comparative-evidence","trigger_phase":"compare","input_shape":"Does X outperform Y head-to-head over period Z?","note":"explicit head-to-head with time bound; both terms required; no baseball tokens needed"}}
+{"@example":{"frame":"comparative-evidence","trigger_phase":"predict","input_shape":"Based on the trend, what is the expected outcome for X?","note":"forward inference from accumulated evidence; fires on any forward-looking query with a data trail"}}
+{"@example":{"frame":"incongruity-resolution","trigger_phase":"setup+violate","input_shape":"Why is X considered Y despite actually being Z?","note":"'despite' or 'but' is the violation marker; setup and violate fire together on contradiction framing"}}
+{"@example":{"frame":"incongruity-resolution","trigger_phase":"collapse","input_shape":"So what actually explains the contradiction in X?","note":"resolution request after tension is established; 'actually' or 'really' marks the collapse phase"}}
+{"@example":{"frame":"incongruity-resolution","trigger_phase":"punchline","input_shape":"The surprising truth about X is that Y.","note":"'surprising' or 'turns out' marks the landing; punchline fires on closure-seeking assertions"}}
+{"@example":{"frame":"field-distribution","trigger_phase":"domain","input_shape":"Show the distribution of X across all Y positions.","note":"enumerates the domain first; 'across all' or 'map X over Y' are domain entry markers"}}
+{"@example":{"frame":"field-distribution","trigger_phase":"value_function","input_shape":"What is the coverage rate at each position in Z?","note":"per-point value query; 'at each' or 'per position' marks value_function phase"}}
+{"@example":{"frame":"field-distribution","trigger_phase":"gradient","input_shape":"Where is the highest concentration of X across the field?","note":"seeks peak or basin; 'highest concentration' or 'steepest drop' marks the gradient/collapse phase"}}
+{"@field_type":{"name":"data","tile":"sv-yax","description":"Named values across a schema domain"}}
+{"@field_type":{"name":"key","tile":"sv-yax","description":"Key fields in a record or configuration"}}
+{"@field_type":{"name":"ratio","tile":"sv-yax","description":"A ratio at each point in the domain (e.g. field goal %, coverage rate)"}}
+{"@field_type":{"name":"total","tile":"sv-yax","description":"Aggregate across the full domain"}}
+{"@field_type":{"name":"play","tile":"sv-pop","description":"Spatial field of play — positions across a spatial domain"}}
+{"@field_type":{"name":"coverage","tile":"sv-pop","description":"Coverage across a spatial or semantic domain"}}
+{"@field_type":{"name":"gravity","tile":"sv-sek","description":"Force at each point (position-dependent depth); well.depth × (R/π)^hop"}}
+{"@field_type":{"name":"gradient","tile":"sv-sek","description":"Rate of change at each point; Δθ per band; collapse dynamics"}}
