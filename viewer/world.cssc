@@ -1,0 +1,20 @@
+/* world.cssc — CSS-C shared world state
+ * Declares the runtime motion state as CSS custom properties on :root.
+ * All surfaces read these values; none of them write them.
+ *
+ * Responsibility boundary (frozen):
+ *   GML      = structure (what exists, materials, geometry)
+ *   SVG3D    = spatial representation (topology, operations)
+ *   SH-wave  = field computation (162 nodes × 9 bands, coherence)
+ *   CSS-C    = compute/visual binding (field → surface property)
+ *   SVG      = display (render the resolved result)
+ *
+ * --distance and --speed are updated every render frame by tunnel.html.
+ * --coherence is set once per lattice load from lattice_state.json.
+ */
+
+.world {
+  --distance:  0;      /* world.distance — the ONLY motion state */
+  --speed:     2.5;    /* current animation speed (units/sec) */
+  --coherence: 0.9895; /* SH-wave lattice coherence scalar */
+}

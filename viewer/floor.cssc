@@ -1,0 +1,36 @@
+/* floor.cssc — CSS-C surface binding
+ * GML surface:   floor.gml  (surface_id="floor")
+ * Lattice input: lattice_state.json  (kuhul.lattice.field_state/1, 162 nodes × 9 bands)
+ * Phase:         Sek
+ * Runtime tier:  cpu (fetch → normalize → SVG property)
+ *
+ * Band 3 (SH degree-1 symmetric) drives floor seam opacity.
+ * High band_3 → bright road reflections (data: normalized 1.000, max energy band).
+ * Low band_3  → dark, absorbing road surface.
+ */
+
+@compute floor_lattice_read {
+  workgroup_size: (162, 1, 1);
+  dispatch: (1, 1, 1);
+
+  inputs:
+    --lattice-field: url(lattice_state.json),
+    --active-band:   3;
+
+  outputs:
+    --band-3;
+
+  phase:    Sek;
+  fallback: wgpu -> sm5 -> cpu;
+}
+
+.floor {
+  surface-ref: "floor.gml";
+  compute:     floor_lattice_read;
+
+  /* Full formula: opacity = depth_fade(z) * (0.3 + 0.7 * band_3_norm) */
+  --reflection-intensity: attr(data-lattice-band-3 type(<number>), 0.5);
+
+  phase:    Sek;
+  fallback: cpu;
+}

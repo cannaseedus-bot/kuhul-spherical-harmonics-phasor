@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KUHUL — Cyber Tunnel</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #03030c;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 12px;
+  min-height: 100vh;
+  font-family: 'Courier New', monospace;
+  color: #7dffb2;
+  user-select: none;
+}
+#scene {
+  display: block;
+  width: min(98vw, 1200px);
+  height: auto;
+  box-shadow: 0 0 80px rgba(0,40,160,0.35);
+}
+#controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 9px 16px;
+  background: #090912;
+  border: 1px solid #181830;
+  border-radius: 3px;
+}
+button {
+  background: #090912;
+  border: 1px solid #252545;
+  color: #7dffb2;
+  font-family: 'Courier New', monospace;
+  font-size: 10px;
+  padding: 5px 11px;
+  cursor: pointer;
+  letter-spacing: 0.08em;
+  transition: border-color .15s, background .15s;
+}
+button:hover { border-color: #7dffb2; background: #0a1810; }
+#speed-display { font-size: 10px; color: #38bdf8; letter-spacing: .08em; min-width: 100px; }
+#hint { font-size: 9px; color: #202040; letter-spacing: .05em; }
+</style>
+</head>
+<body>
+<svg id="scene" viewBox="0 0 640 360"
+     xmlns="http://www.w3.org/2000/svg">
+<defs>
+
+  <!-- Glow filters -->
+  <filter id="glow-orange" x="-80%" y="-80%" width="260%" height="260%">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="b"/>
+    <feComposite in="SourceGraphic" in2="b" operator="over"/>
+  </filter>
+  <filter id="glow-orange-sm" x="-60%" y="-60%" width="220%" height="220%">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b"/>
+    <feComposite in="SourceGraphic" in2="b" operator="over"/>
+  </filter>
+  <filter id="glow-cyan" x="-150%" y="-150%" width="400%" height="400%">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="b"/>
+    <feComposite in="SourceGraphic" in2="b" operator="over"/>
+  </filter>
+  <filter id="glow-red" x="-100%" y="-100%" width="300%" height="300%">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b"/>
+    <feComposite in="SourceGraphic" in2="b" operator="over"/>
+  </filter>
+  <!-- Neon strip glow — used on wall panel accent strips and ceiling lights -->
+  <filter id="neon-glow" x="-120%" y="-80%" width="340%" height="260%">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="1.8" result="b"/>
+    <feComposite in="SourceGraphic" in2="b" operator="over"/>
+  </filter>
+
+  <!-- Motion blur — left and right wall tile groups (horizontal) -->
+  <filter id="mb-left"  x="-300%" y="-5%" width="700%" height="110%">
+    <feGaussianBlur id="mb-left-blur"  in="SourceGraphic" stdDeviation="0 0"/>
+  </filter>
+  <filter id="mb-right" x="-300%" y="-5%" width="700%" height="110%">
+    <feGaussianBlur id="mb-right-blur" in="SourceGraphic" stdDeviation="0 0"/>
+  </filter>
+
+  <!-- Scene compositor (semantic tinting — identity at boot) -->
+  <filter id="scene-compositor" color-interpolation-filters="sRGB"
+          x="0" y="0" width="100%" height="100%">
+    <feColorMatrix id="compositor-matrix" type="matrix"
+      values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"/>
+  </filter>
+
+  <!-- Surface gradients -->
+  <radialGradient id="road-neon-glow" cx="0.5" cy="0.1" r="0.9">
+    <stop offset="0"   stop-color="#ff5500" stop-opacity="0.12"/>
+    <stop offset="0.6" stop-color="#ff2200" stop-opacity="0.04"/>
+    <stop offset="1"   stop-color="#000000" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="left-wall-neon-grad" x1="1" y1="0" x2="0" y2="0">
+    <stop offset="0"   stop-color="#ff4400" stop-opacity="0.14"/>
+    <stop offset="0.5" stop-color="#ff2200" stop-opacity="0.04"/>
+    <stop offset="1"   stop-color="#000000" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="right-wall-neon-grad" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0"   stop-color="#ff4400" stop-opacity="0.14"/>
+    <stop offset="0.5" stop-color="#ff2200" stop-opacity="0.04"/>
+    <stop offset="1"   stop-color="#000000" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="road-depth-grad" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#000000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0.07"/>
+  </linearGradient>
+
+  <!-- Wall grid seam fade — steep drop so lines dissolve well before the VP -->
+  <linearGradient id="lw-grid-fade" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
+    <stop offset="0%"   stop-color="#0c0e1c" stop-opacity="0.75"/>
+    <stop offset="30%"  stop-color="#0c0e1c" stop-opacity="0.35"/>
+    <stop offset="60%"  stop-color="#0c0e1c" stop-opacity="0.08"/>
+    <stop offset="100%" stop-color="#0c0e1c" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="rw-grid-fade" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
+    <stop offset="0%"   stop-color="#0a0c1a" stop-opacity="0"/>
+    <stop offset="40%"  stop-color="#0a0c1a" stop-opacity="0.08"/>
+    <stop offset="70%"  stop-color="#0a0c1a" stop-opacity="0.35"/>
+    <stop offset="100%" stop-color="#0a0c1a" stop-opacity="0.75"/>
+  </linearGradient>
+
+  <!-- Sky background gradient — dark city night sky -->
+  <linearGradient id="sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%"   stop-color="#030610"/>
+    <stop offset="100%" stop-color="#0d1026"/>
+  </linearGradient>
+  <!-- Star glow -->
+  <radialGradient id="star-glow">
+    <stop offset="0%"   stop-color="#ffffff"/>
+    <stop offset="25%"  stop-color="#8de9ff"/>
+    <stop offset="100%" stop-color="#8de9ff" stop-opacity="0"/>
+  </radialGradient>
+
+</defs>
+
+<!-- ══ Night sky background ══ -->
+<rect width="640" height="360" fill="url(#sky-bg)"/>
+
+<!-- Star glow blobs -->
+<g pointer-events="none" opacity="0.65">
+  <circle cx="59"  cy="63"  r="8"  fill="url(#star-glow)"/>
+  <circle cx="183" cy="27"  r="8"  fill="url(#star-glow)"/>
+  <circle cx="302" cy="47"  r="9"  fill="url(#star-glow)"/>
+  <circle cx="432" cy="27"  r="8"  fill="url(#star-glow)"/>
+  <circle cx="555" cy="50"  r="9"  fill="url(#star-glow)"/>
+</g>
+<!-- Star points -->
+<g fill="#d9f7ff" pointer-events="none">
+  <circle cx="31"  cy="31"  r="0.7"/><circle cx="59"  cy="63"  r="1.0"/>
+  <circle cx="98"  cy="24"  r="0.7"/><circle cx="136" cy="52"  r="0.7"/>
+  <circle cx="183" cy="27"  r="1.0"/><circle cx="229" cy="61"  r="0.7"/>
+  <circle cx="263" cy="23"  r="0.7"/><circle cx="302" cy="47"  r="1.0"/>
+  <circle cx="343" cy="21"  r="0.7"/><circle cx="389" cy="55"  r="0.7"/>
+  <circle cx="432" cy="27"  r="1.0"/><circle cx="473" cy="65"  r="0.7"/>
+  <circle cx="512" cy="23"  r="0.7"/><circle cx="555" cy="50"  r="1.0"/>
+  <circle cx="606" cy="29"  r="0.7"/>
+  <circle cx="17"  cy="103" r="0.7"/><circle cx="78"  cy="90"  r="0.7"/>
+  <circle cx="121" cy="110" r="1.0"/><circle cx="249" cy="97"  r="0.7"/>
+  <circle cx="371" cy="93"  r="0.7"/><circle cx="497" cy="99"  r="1.0"/>
+  <circle cx="627" cy="100" r="0.7"/>
+</g>
+
+<!-- City building silhouettes — behind world layer, tunnel walls occlude lower halves -->
+<g id="city-left"></g>
+<g id="city-right"></g>
+
+<!-- ══ World layer ══ -->
+<g id="world-layer" filter="url(#scene-compositor)">
+
+  <!-- ── Solid surface fills ── -->
+  <polygon points="0,0 640,0 345,126 295,126" fill="#141528"/>
+  <polygon points="0,0 295,126 100,360 0,360" fill="#1a1c32"/>
+  <polygon points="640,0 345,126 540,360 640,360" fill="#1a1c32"/>
+  <polygon points="100,360 540,360 345,126 295,126" fill="#141420"/>
+  <polygon points="100,360 540,360 345,126 295,126" fill="url(#road-depth-grad)"/>
+  <polygon points="100,360 540,360 345,126 295,126" fill="url(#road-neon-glow)"/>
+  <polygon points="0,0 295,126 100,360 0,360"
+    fill="url(#left-wall-neon-grad)" opacity="0.8"/>
+  <polygon points="640,0 345,126 540,360 640,360"
+    fill="url(#right-wall-neon-grad)" opacity="0.8"/>
+
+  <!-- ── Static structural perspective lines ── -->
+  <line x1="0"   y1="0"   x2="295" y2="126" stroke="#1a1a30" stroke-width="0.8"/>
+  <line x1="0"   y1="90"  x2="295" y2="126" stroke="#141428" stroke-width="0.6"/>
+  <line x1="0"   y1="180" x2="295" y2="126" stroke="#141428" stroke-width="0.6"/>
+  <line x1="0"   y1="270" x2="295" y2="126" stroke="#141428" stroke-width="0.6"/>
+  <line x1="0"   y1="360" x2="295" y2="126" stroke="#1a1a30" stroke-width="0.8"/>
+  <line x1="640" y1="0"   x2="345" y2="126" stroke="#1a1a30" stroke-width="0.8"/>
+  <line x1="640" y1="90"  x2="345" y2="126" stroke="#141428" stroke-width="0.6"/>
+  <line x1="640" y1="180" x2="345" y2="126" stroke="#141428" stroke-width="0.6"/>
+  <line x1="640" y1="270" x2="345" y2="126" stroke="#141428" stroke-width="0.6"/>
+  <line x1="640" y1="360" x2="345" y2="126" stroke="#1a1a30" stroke-width="0.8"/>
+  <line x1="160" y1="0"   x2="295" y2="126" stroke="#101024" stroke-width="0.5"/>
+  <line x1="320" y1="0"   x2="320" y2="126" stroke="#101024" stroke-width="0.5"/>
+  <line x1="480" y1="0"   x2="345" y2="126" stroke="#101024" stroke-width="0.5"/>
+
+  <!-- ── Floor: seam lines + center dashes (populated by JS) ── -->
+  <!-- z-order: seams below dashes below lane lines -->
+  <g id="floor-seams"></g>
+  <g id="road-dashes"></g>
+
+  <!-- Lane edge lines (thin perspective-converging polygons) -->
+  <polygon points="100,360 107,360 297,126 295,126" fill="#484c62" opacity="0.55"/>
+  <polygon points="533,360 540,360 345,126 343,126" fill="#484c62" opacity="0.55"/>
+
+  <!-- ── Wall surface grid: continuous horizontal bands behind panel tiles ── -->
+  <g id="left-wall-grid"></g>
+  <g id="right-wall-grid"></g>
+
+  <!-- ── Wall tiles with panel detail (populated by JS) ── -->
+  <g id="left-wall-tiles"></g>
+  <g id="right-wall-tiles"></g>
+
+  <!-- ── Ceiling: beams (behind panels), panels (populated by JS) ── -->
+  <g id="ceil-beams"></g>
+  <g id="ceil-panels"></g>
+
+  <!-- ── Tunnel frames: structural accent only (demoted from primary visual) ── -->
+  <g id="tunnel-frames-outer">
+    <polygon id="tf-0" fill="none" stroke="#ff8c00" stroke-width="1.0"/>
+    <polygon id="tf-1" fill="none" stroke="#ff8c00" stroke-width="1.0"/>
+    <polygon id="tf-2" fill="none" stroke="#ff8e10" stroke-width="0.9"/>
+    <polygon id="tf-3" fill="none" stroke="#ff9010" stroke-width="0.9"/>
+    <polygon id="tf-4" fill="none" stroke="#ff9820" stroke-width="0.7"/>
+    <polygon id="tf-5" fill="none" stroke="#ffa030" stroke-width="0.7"/>
+    <polygon id="tf-6" fill="none" stroke="#ffaa40" stroke-width="0.5"/>
+  </g>
+  <g id="tunnel-frames-inner">
+    <polygon id="tfi-0" fill="none" stroke="#993300" stroke-width="0.5"/>
+    <polygon id="tfi-1" fill="none" stroke="#993300" stroke-width="0.5"/>
+    <polygon id="tfi-2" fill="none" stroke="#993300" stroke-width="0.4"/>
+    <polygon id="tfi-3" fill="none" stroke="#993300" stroke-width="0.4"/>
+    <polygon id="tfi-4" fill="none" stroke="#993300" stroke-width="0.3"/>
+    <polygon id="tfi-5" fill="none" stroke="#993300" stroke-width="0.3"/>
+    <polygon id="tfi-6" fill="none" stroke="#993300" stroke-width="0.3"/>
+  </g>
+
+</g><!-- end world-layer -->
+
+<!-- ══ Entity layer — robot_001 riding motorcycle_001 ══ -->
+<g id="entity-layer">
+<g id="motorcycle_001" transform="translate(320,259)">
+
+  <!-- Rear wheel -->
+  <circle cx="0" cy="0" r="40" fill="#141418" stroke="#222230" stroke-width="3"/>
+  <circle cx="0" cy="0" r="33" fill="none" stroke="#1c1c28" stroke-width="1.5"/>
+  <circle cx="0" cy="0" r="24" fill="none" stroke="#1a1a24" stroke-width="1"/>
+  <g id="moto-spokes" stroke="#2a2a3c" stroke-width="1.8" stroke-linecap="round">
+    <line x1="0" y1="-32" x2="0"   y2="32"/>
+    <line x1="-32" y1="0" x2="32"  y2="0"/>
+    <line x1="-23" y1="-23" x2="23" y2="23"/>
+    <line x1="23"  y1="-23" x2="-23" y2="23"/>
+  </g>
+  <circle cx="0" cy="0" r="6" fill="#404050"/>
+  <circle cx="0" cy="0" r="3" fill="#787888"/>
+
+  <!-- Rear suspension: parallel swing arm tubes + shock absorber -->
+  <line x1="-9" y1="-3"  x2="-24" y2="-54" stroke="#252538" stroke-width="6" stroke-linecap="round"/>
+  <line x1="9"  y1="-3"  x2="24"  y2="-54" stroke="#252538" stroke-width="6" stroke-linecap="round"/>
+  <line x1="14" y1="-22" x2="10"  y2="-76" stroke="#323248" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Rear fender -->
+  <path d="M-22,-30 Q0,-52 22,-30 L18,-38 Q0,-58 -18,-38 Z" fill="#161620"/>
+  <!-- Tail light -->
+  <rect x="-32" y="-52" width="64" height="10" rx="3" fill="#ff1a1a" filter="url(#glow-red)"/>
+  <rect x="-24" y="-50" width="48" height="5" rx="2" fill="#ff5050" opacity="0.5"/>
+
+  <!-- Main chassis body -->
+  <path d="M-32,-52 L32,-52 L36,-92 L26,-108 L-26,-108 L-36,-92 Z"
+        fill="#1a1a28" stroke="#222232" stroke-width="1.5"/>
+  <path d="M-5,-52 L5,-52 L7,-108 L-7,-108 Z" fill="#202030"/>
+
+  <!-- Fuel tank: rounded bulge over chassis mid-section -->
+  <ellipse cx="0" cy="-80" rx="23" ry="14" fill="#1c1c2e" stroke="#2a2a40" stroke-width="1.2"/>
+  <ellipse cx="-5" cy="-82" rx="10" ry="6" fill="#242440" opacity="0.5"/>
+
+  <!-- Side fairings -->
+  <path d="M-32,-52 L-48,-80 L-40,-108 L-24,-108 L-18,-78 Z"
+        fill="#141420" stroke="#1e1e2e" stroke-width="1"/>
+  <path d="M32,-52 L48,-80 L40,-108 L24,-108 L18,-78 Z"
+        fill="#141420" stroke="#1e1e2e" stroke-width="1"/>
+
+  <!-- Footpegs -->
+  <rect x="-56" y="-86" width="11" height="42" rx="3" fill="#323242"/>
+  <ellipse cx="-50" cy="-44" rx="5.5" ry="4" fill="#26263a"/>
+  <rect x="45"  y="-86" width="11" height="42" rx="3" fill="#323242"/>
+  <ellipse cx="50"  cy="-44" rx="5.5" ry="4" fill="#26263a"/>
+
+  <!-- Seat saddle — positioned at robot pelvis level (motorcycle y≈-126 to -108) -->
+  <rect x="-19" y="-128" width="38" height="20" rx="6" fill="#1e1e30" stroke="#2a2a3e" stroke-width="1"/>
+  <rect x="-14" y="-126" width="28" height="8" rx="3" fill="#252540" opacity="0.7"/>
+
+  <!-- Headlight -->
+  <rect x="-8" y="-84" width="16" height="4" rx="2"
+        fill="#00ccff" opacity="0.9" filter="url(#glow-cyan)"/>
+
+  <!-- Windscreen -->
+  <path d="M-22,-108 Q0,-118 22,-108 L20,-120 Q0,-124 -20,-120 Z"
+        fill="#101018" stroke="#1e1e2e" stroke-width="1"/>
+
+  <!-- Handlebars — thicker, with crossbar connecting grips -->
+  <line x1="-41" y1="-118" x2="-26" y2="-110" stroke="#3e3e56" stroke-width="5" stroke-linecap="round"/>
+  <line x1="41"  y1="-118" x2="26"  y2="-110" stroke="#3e3e56" stroke-width="5" stroke-linecap="round"/>
+  <line x1="-26" y1="-110" x2="26"  y2="-110" stroke="#323246" stroke-width="3" stroke-linecap="round"/>
+
+  <g id="robot_001" transform="translate(0,-120)">
+    <!-- Legs: seated riding pose — thigh outward, lower leg down to footpeg -->
+    <!-- robot coords: hips y≈-14, knees y≈18, footpegs y≈34 -->
+    <line x1="-13" y1="-14" x2="-40" y2="18"  stroke="#4a4a5e" stroke-width="11" stroke-linecap="round"/>
+    <line x1="-40" y1="18"  x2="-50" y2="34"  stroke="#4a4a5e" stroke-width="10" stroke-linecap="round"/>
+    <line x1="13"  y1="-14" x2="40"  y2="18"  stroke="#4a4a5e" stroke-width="11" stroke-linecap="round"/>
+    <line x1="40"  y1="18"  x2="50"  y2="34"  stroke="#4a4a5e" stroke-width="10" stroke-linecap="round"/>
+    <!-- Knee joints -->
+    <circle cx="-40" cy="18" r="6" fill="#3a3a4e"/>
+    <circle cx="40"  cy="18" r="6" fill="#3a3a4e"/>
+
+    <!-- Torso -->
+    <rect x="-20" y="-78" width="40" height="52" rx="4"
+          fill="#626272" stroke="#727282" stroke-width="1.2"/>
+    <line x1="-14" y1="-72" x2="14" y2="-72" stroke="#8282a2" stroke-width="0.8" opacity="0.5"/>
+    <line x1="-14" y1="-48" x2="14" y2="-48" stroke="#8282a2" stroke-width="0.8" opacity="0.5"/>
+    <circle cx="0" cy="-54" r="6" fill="#7dffb2" filter="url(#glow-cyan)"/>
+    <circle cx="0" cy="-54" r="3" fill="#ffffff" opacity="0.9"/>
+
+    <!-- Arms: riding pose — shoulder → elbow → wrist at handlebar grips -->
+    <!-- robot handlebar coords: outer grip y≈-2 (moto y=-118+120=-2+... -->
+    <!-- Left arm -->
+    <line x1="-20" y1="-72" x2="-34" y2="-30" stroke="#585868" stroke-width="10" stroke-linecap="round"/>
+    <line x1="-34" y1="-30" x2="-38" y2="2"   stroke="#585868" stroke-width="9"  stroke-linecap="round"/>
+    <!-- Right arm -->
+    <line x1="20"  y1="-72" x2="34"  y2="-30" stroke="#585868" stroke-width="10" stroke-linecap="round"/>
+    <line x1="34"  y1="-30" x2="38"  y2="2"   stroke="#585868" stroke-width="9"  stroke-linecap="round"/>
+    <!-- Grip hands on handlebar -->
+    <circle cx="-39" cy="3" r="5" fill="#4c4c5e"/>
+    <circle cx="39"  cy="3" r="5" fill="#4c4c5e"/>
+
+    <!-- Shoulder caps -->
+    <ellipse cx="-22" cy="-74" rx="8" ry="6" fill="#585868"/>
+    <ellipse cx="22"  cy="-74" rx="8" ry="6" fill="#585868"/>
+
+    <!-- Neck -->
+    <rect x="-6" y="-83" width="12" height="8" rx="2" fill="#4c4c5e"/>
+
+    <!-- Head -->
+    <circle cx="0" cy="-100" r="20" fill="#848494" stroke="#949494" stroke-width="1.5"/>
+    <path d="M-13,-105 Q0,-109 13,-105 L11,-97 Q0,-101 -11,-97 Z"
+          fill="#00e5ff" opacity="0.95" filter="url(#glow-cyan)"/>
+    <circle cx="0" cy="-113" r="4" fill="#00e5ff" filter="url(#glow-cyan)"/>
+    <path d="M-10,-118 Q0,-122 10,-118" stroke="#aaaabc" stroke-width="2" fill="none"/>
+    <line x1="-18" y1="-102" x2="-14" y2="-96" stroke="#686878" stroke-width="1.5"/>
+    <line x1="18"  y1="-102" x2="14"  y2="-96" stroke="#686878" stroke-width="1.5"/>
+  </g>
+</g>
+</g><!-- entity-layer -->
+
+<!-- ══ HUD overlay ══ -->
+<g id="hud" pointer-events="none">
+  <path d="M6,6 L6,20 M6,6 L20,6"       stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.5"/>
+  <path d="M634,6 L634,20 M634,6 L620,6" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.5"/>
+  <path d="M6,354 L6,340 M6,354 L20,354" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.5"/>
+  <path d="M634,354 L634,340 M634,354 L620,354" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.5"/>
+  <text x="8" y="350" font-family="'Courier New',monospace" font-size="8" fill="#1e2250">
+    entity:robot_001 · anchor:road_center · motion_model:environment_scroll
+  </text>
+  <text id="speed-hud" x="634" y="350" font-family="'Courier New',monospace"
+        font-size="8" fill="#38bdf8" text-anchor="end">SPEED 0.00</text>
+  <text id="cssc-readout" x="6" y="350" font-family="'Courier New',monospace"
+        font-size="7" fill="#ff7700" opacity="0.6">CSS-C</text>
+</g>
+
+</svg>
+
+<div id="controls">
+  <button id="btn-start">START [SPACE]</button>
+  <button id="btn-accel">ACCEL [↑]</button>
+  <button id="btn-brake">BRAKE [↓]</button>
+  <button id="btn-stop">STOP [ESC]</button>
+  <span id="speed-display">SPEED: 0.00</span>
+  <span id="hint">robot_001 · persistent identity</span>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+// KUHUL Cyber Tunnel v3 — Surface Independence, World Synchronization
+// projection.gml: shared formulas  |  surfaces/*.gml: surface maps
+// motion_model: environment_scroll  |  Scene: 640×360, VP at (320,126)
+//
+// WORLD SYNCHRONIZATION INVARIANT:
+//   world.distance is the ONLY motion state. All surfaces read it.
+//   phase(d, period, i, N) = (d / period + i / N) % 1.0  — the bridge.
+//   No surface maintains an independent motion counter.
+// ═══════════════════════════════════════════════════════════════════════
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const SW = 640, SH = 360, VPX = 320, VPY = 126;
+
+// Projection constants (from projection.gml)
+const LX0 = 295, LXS = 195;    // road left edge:   Lx(z) = LX0 - LXS*z
+const RX0 = 345, RXS = 195;    // road right edge:  Rx(z) = RX0 + RXS*z
+const BY0 = VPY, BYS = SH-VPY; // road floor y:     By(z) = BY0 + BYS*z
+// Wall top y:  Ty(z) = VPY*(1-z)
+// Wall height: WallH(z) = SH*z
+
+// Tile periods (from surface GML files — each surface owns its repetition rate)
+const FRAME_PERIOD  = 1.0;   // structural frames  (7 slots)
+const WALL_PERIOD   = 1.0;   // wall-left + wall-right  (8 slots each)
+const PDZ = 0.07;            // WorldPanel half-depth in z-units (near/far slice extent)
+const CBEAM_PERIOD  = 1.4;   // roof.gml beams  (4 slots)
+const CPANEL_PERIOD = 1.1;   // roof.gml panels  (6 slots)
+const SEAM_PERIOD   = 0.9;   // floor.gml seams  (10 slots)
+const DASH_PERIOD   = 0.75;  // floor.gml dashes  (8 slots)
+
+// ── Renderer configuration — toggle surfaces without deleting GML or SVG elements ──
+const renderConfig = {
+  wallPanels:        false,  // amber/cyan rectangular WorldPanel tiles (GML: world-panel.gml)
+  structuralFrames:  true,   // orange octagonal tunnel frames
+  surfaceMaterials:  true,   // wall grid seam bands
+  ceiling:           false,  // ceiling beams + light panels
+  floor:             true,   // floor seams + road dashes
+  robot:             true,   // robot_001 + motorcycle_001 entity
+  city:              true,   // city building silhouettes behind tunnel walls
+};
+
+// City building tile constants
+const BLDG_H_SCALE = 500;   // building screen height = hVar * BLDG_H_SCALE * z
+const BLDG_W_SCALE = 60;    // building screen width  = wVar * BLDG_W_SCALE * z
+const BLDG_PERIOD  = 1.4;   // world-distance tile period (independent of wall period)
+const N_BLDG       = 8;     // building slots per side
+// Per-slot height + width multipliers — creates varied skyline
+const BLDG_H_VAR = [1.00, 0.72, 1.18, 0.88, 1.08, 0.78, 0.92, 1.30];
+const BLDG_W_VAR = [1.00, 0.82, 1.14, 0.90, 1.06, 1.18, 0.86, 0.96];
+// Window color triplets per slot [row0, row1, row2]
+const BLDG_WIN = [
+  ['#39d8ff','#ffbd43','#35f3c2'], ['#ffbd43','#39d8ff','#ff9980'],
+  ['#35f3c2','#39d8ff','#ffbd43'], ['#39d8ff','#35f3c2','#ffbd43'],
+  ['#ff9980','#39d8ff','#35f3c2'], ['#ffbd43','#35f3c2','#39d8ff'],
+  ['#39d8ff','#ff9980','#ffbd43'], ['#35f3c2','#ffbd43','#39d8ff'],
+];
+
+// Surface tile v-positions — 12 slots for better wall coverage (max 0.90 = 1 - panel_height_norm/2 ≈ 0.82+)
+const LW_V = [0.08, 0.25, 0.42, 0.58, 0.72, 0.85, 0.16, 0.34, 0.50, 0.65, 0.78, 0.92];
+const RW_V = [0.10, 0.28, 0.44, 0.60, 0.74, 0.87, 0.18, 0.36, 0.52, 0.67, 0.80, 0.93];
+// Grid v-positions: 16 uniformly-spaced bands for continuous wall surface coverage
+const LWG_V = Array.from({ length: 16 }, (_, i) => 0.03 + i * 0.060);
+const RWG_V = Array.from({ length: 16 }, (_, i) => 0.03 + i * 0.060);
+
+// ── World state: single distance value drives all surfaces ─────────
+const world = {
+  running:     false,
+  speed:       0.0,
+  targetSpeed: 0.0,
+  distance:    0.0,  // THE shared motion coordinate
+  idleTime:    0.0,
+  wheelAngle:  0.0,
+  lastTime:    0,
+};
+
+// ── SVG helpers ────────────────────────────────────────────────────
+const $  = id => document.getElementById(id);
+const mk = (tag, attrs) => {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+};
+const setR = (e, x, y, w, h) => {
+  e.setAttribute('x',      x.toFixed(1));
+  e.setAttribute('y',      y.toFixed(1));
+  e.setAttribute('width',  Math.max(0.1, w).toFixed(1));
+  e.setAttribute('height', Math.max(0.1, h).toFixed(1));
+};
+const setC = (e, cx, cy, r) => {
+  e.setAttribute('cx', cx.toFixed(1));
+  e.setAttribute('cy', cy.toFixed(1));
+  e.setAttribute('r',  Math.max(0.1, r).toFixed(2));
+};
+const f2 = v => v.toFixed(2);
+const setP = (e, pts) => e.setAttribute('points', pts);
+
+// Wall projection (z=1 near camera, z=0 at vanishing point)
+const _wY = (z, v) => VPY*(1-z) + SH*z*v;
+
+// 8-pt perspective polygon for a WorldPanel mounted on the left wall.
+// hL, hR = horizontal fractions of lwX(z); v1, v2 = vertical fractions of wall height.
+// Polygon order: near-top-left, near-top-right, far-top-right, far-top-left,
+//                far-bottom-left, far-bottom-right, near-bottom-right, near-bottom-left
+function lwFace(z, hL, hR, v1, v2) {
+  const zn = Math.min(1, z + PDZ), zf = Math.max(0.001, z - PDZ);
+  const p = (cz, h, cv) => `${(h*(LX0-LXS*cz)).toFixed(1)},${_wY(cz,cv).toFixed(1)}`;
+  return [p(zn,hL,v1),p(zn,hR,v1),p(zf,hR,v1),p(zf,hL,v1),
+          p(zf,hL,v2),p(zf,hR,v2),p(zn,hR,v2),p(zn,hL,v2)].join(' ');
+}
+
+// 8-pt perspective polygon for a WorldPanel on the right wall.
+// fL, fR = fractions from rwX(z) toward SW=640.
+function rwFace(z, fL, fR, v1, v2) {
+  const zn = Math.min(1, z + PDZ), zf = Math.max(0.001, z - PDZ);
+  const p = (cz, f, cv) => { const rx=RX0+RXS*cz; return `${(rx+(SW-rx)*f).toFixed(1)},${_wY(cz,cv).toFixed(1)}`; };
+  return [p(zn,fL,v1),p(zf,fL,v1),p(zf,fR,v1),p(zn,fR,v1),
+          p(zn,fR,v2),p(zf,fR,v2),p(zf,fL,v2),p(zn,fL,v2)].join(' ');
+}
+
+// ── Phase formula: the ONLY bridge from world.distance to tile depth ─
+const tileZ = (period, i, N) => (world.distance / period + i / N) % 1.0;
+
+// ── Init: build detail elements for each surface ───────────────────
+
+// Left/right wall surface grid: 16 continuous horizontal bands per wall
+let lwGridEls, rwGridEls;
+(function initWallGrids() {
+  lwGridEls = Array.from({ length: 16 }, () => {
+    const e = mk('rect', { fill: 'url(#lw-grid-fade)' });  // fades toward VP center
+    $('left-wall-grid').appendChild(e);
+    return e;
+  });
+  rwGridEls = Array.from({ length: 16 }, () => {
+    const e = mk('rect', { fill: 'url(#rw-grid-fade)' });  // fades toward VP center
+    $('right-wall-grid').appendChild(e);
+    return e;
+  });
+})();
+
+// City building slots — left and right sides
+let lbSlots, rbSlots;
+(function initBuildings() {
+  function makeSlot(parentId, roofCol, idx) {
+    const grp  = mk('g', {});
+    const body = mk('rect', {fill:'#0d1832', stroke:'#1e3a60', 'stroke-width':'0.5'});
+    const b1   = mk('rect', {fill:'#162440'});
+    const b2   = mk('rect', {fill:'#162440'});
+    const cols = BLDG_WIN[idx % 8];
+    const wins = Array.from({length:6}, (_, j) =>
+      mk('rect', {fill: cols[Math.floor(j / 2)], rx:'0.5'}));
+    const roof = mk('rect', {fill: roofCol});
+    const ant  = mk('line', {stroke: roofCol, 'stroke-width':'0.6'});
+    [body, b1, b2, ...wins, roof, ant].forEach(e => grp.appendChild(e));
+    $(parentId).appendChild(grp);
+    return {grp, body, b1, b2, wins, roof, ant,
+            hv: BLDG_H_VAR[idx % 8], wv: BLDG_W_VAR[idx % 8]};
+  }
+  lbSlots = Array.from({length: N_BLDG}, (_, i) => makeSlot('city-left',  '#ff5500', i));
+  rbSlots = Array.from({length: N_BLDG}, (_, i) => makeSlot('city-right', '#00aadd', i));
+})();
+
+// Left wall tiles (wall-left.gml): bg + recess + topEdge + 2 seams + 3 vent slots + neon + 4 rivets
+let lwSlots;
+(function initLeftWall() {
+  const g = $('left-wall-tiles');
+  lwSlots = Array.from({ length: 12 }, (_, i) => {
+    const grp     = mk('g',      { id: `lwt-${i}` });
+    const bg      = mk('polygon', { fill: '#141830', stroke: '#060810', 'stroke-width': '0.8' });
+    const recess  = mk('polygon', { fill: '#0d1022' });
+    const topEdge = mk('rect',   { fill: '#252850' });
+    const s1      = mk('rect',   { fill: '#060810' });
+    const s2      = mk('rect',   { fill: '#060810' });
+    const v       = [0,1,2].map(() => mk('rect', { fill: '#080a16', rx: '0.3' }));
+    const neon    = mk('rect',   { fill: '#ff7700', rx: '0.5', filter: 'url(#neon-glow)' });
+    const r       = [0,1,2,3].map(() => mk('circle', { fill: '#252840' }));
+    [bg, recess, topEdge, s1, s2, ...v, neon, ...r].forEach(e => grp.appendChild(e));
+    g.appendChild(grp);
+    return { grp, bg, recess, topEdge, s1, s2, v, neon, r };
+  });
+})();
+
+// Right wall tiles (wall-right.gml): bg + vert-seam + horiz-seam + neon strip + 4 rivets
+let rwSlots;
+(function initRightWall() {
+  const g = $('right-wall-tiles');
+  rwSlots = Array.from({ length: 12 }, (_, i) => {
+    const grp  = mk('g',      { id: `rwt-${i}` });
+    const bg   = mk('polygon', { fill: '#0f1522', stroke: '#080c14', 'stroke-width': '0.8' });
+    const sv   = mk('rect',   { fill: '#080c14' });  // vertical seam
+    const sh   = mk('rect',   { fill: '#080c14' });  // horizontal seam
+    const neon = mk('rect',   { fill: '#00aadd', rx: '0.5' });
+    const r    = [0,1,2,3].map(() => mk('circle', { fill: '#283040' }));
+    [bg, sv, sh, neon, ...r].forEach(e => grp.appendChild(e));
+    g.appendChild(grp);
+    return { grp, bg, sv, sh, neon, r };
+  });
+})();
+
+// Apply renderConfig to SVG group visibility at startup
+// Groups are hidden immediately so the first frame has no flicker.
+(function applyRenderConfig() {
+  const hide = id => { const g = $(id); if (g) g.style.display = 'none'; };
+  if (!renderConfig.wallPanels) {
+    hide('left-wall-tiles');
+    hide('right-wall-tiles');
+  }
+  if (!renderConfig.surfaceMaterials) {
+    hide('left-wall-grid');
+    hide('right-wall-grid');
+  }
+  if (!renderConfig.ceiling) {
+    hide('ceil-beams');
+    hide('ceil-panels');
+  }
+  if (!renderConfig.robot)
+    hide('entity-layer');
+  if (!renderConfig.city) {
+    hide('city-left');
+    hide('city-right');
+  }
+})();
+
+// Ceiling beams (roof.gml — lower z-order than panels)
+let cbSlots;
+(function initCeilBeams() {
+  const g = $('ceil-beams');
+  cbSlots = Array.from({ length: 4 }, (_, i) => {
+    const grp   = mk('g',    { id: `rcb-${i}` });
+    const beam  = mk('rect', { fill: '#141628', stroke: '#1a1c30', 'stroke-width': '1' });
+    const flang = mk('rect', { fill: '#1a1c30' });
+    [beam, flang].forEach(e => grp.appendChild(e));
+    g.appendChild(grp);
+    return { grp, beam, flang };
+  });
+})();
+
+// Ceiling panels with light fixtures (roof.gml)
+let cpSlots;
+(function initCeilPanels() {
+  const g = $('ceil-panels');
+  cpSlots = Array.from({ length: 6 }, (_, i) => {
+    const grp   = mk('g',    { id: `rcp-${i}` });
+    const panel = mk('rect', { fill: '#0e0f22', stroke: '#1a1c30', 'stroke-width': '0.6' });
+    const lL    = mk('rect', { fill: '#aabbee', filter: 'url(#neon-glow)' });
+    const lR    = mk('rect', { fill: '#aabbee', filter: 'url(#neon-glow)' });
+    [panel, lL, lR].forEach(e => grp.appendChild(e));
+    g.appendChild(grp);
+    return { grp, panel, lL, lR };
+  });
+})();
+
+// Floor seam lines (floor.gml seams) — slightly lighter than base floor so they read as pavement joints
+const frsEls = Array.from({ length: 10 }, (_, i) => {
+  const e = mk('rect', { fill: '#3a3c52' });
+  $('floor-seams').appendChild(e);
+  return e;
+});
+
+// Road center dashes (floor.gml dashes)
+const frdEls = Array.from({ length: 8 }, (_, i) => {
+  const e = mk('rect', { fill: '#c8aa00', rx: '1' });
+  $('road-dashes').appendChild(e);
+  return e;
+});
+
+// Pre-cached DOM refs for existing elements
+const tfEls  = Array.from({ length: 7 }, (_, i) => $(`tf-${i}`));
+const tfiEls = Array.from({ length: 7 }, (_, i) => $(`tfi-${i}`));
+const moto      = $('motorcycle_001');
+const spokes    = $('moto-spokes');
+const mbLBlur   = $('mb-left-blur');
+const mbRBlur   = $('mb-right-blur');
+const speedHUD  = $('speed-hud');
+const speedDisp = $('speed-display');
+
+// ── Tunnel frame geometry ──────────────────────────────────────────
+function octPts(phase, factor) {
+  const sc = Math.max(0.015, phase) * (factor || 1.0);
+  const W = SW * sc, H = SH * sc;
+  const L = VPX - W/2, R = VPX + W/2;
+  const T = VPY - H * (VPY/SH);
+  const B = VPY + H * (1 - VPY/SH);
+  const C = 0.08 * Math.min(W, H);
+  return [L+C,T, R-C,T, R,T+C, R,B-C, R-C,B, L+C,B, L,B-C, L,T+C]
+    .map(v => v.toFixed(1)).join(' ');
+}
+
+// ── Surface render functions (each reads world.distance via tileZ) ──
+
+function renderLeftWall(slot, z, vCenter) {
+  if (z < 0.025) { slot.grp.style.opacity = 0; return; }
+  // WorldPanel: vertical extent as fractions of wall height at this depth
+  const v1 = Math.max(0.01, vCenter - 0.18);
+  const v2 = Math.min(0.99, vCenter + 0.18);
+  slot.grp.style.opacity = f2(Math.min(1, z * 2.0) * 0.95);
+  // bg and recess as perspective-correct 8-pt polygons — surface_mounted on left wall
+  setP(slot.bg,     lwFace(z, 0.28, 1.0,  v1, v2));
+  setP(slot.recess, lwFace(z, 0.31, 0.97, v1 + 0.05*(v2-v1), v2 - 0.05*(v2-v1)));
+  // Inner details positioned at near-side bounding box (details are small; near approximation is accurate)
+  const zn  = Math.min(1, z + PDZ);
+  const xRn = LX0 - LXS * zn;
+  const pX  = 0.28 * xRn;
+  const pW  = xRn - pX;
+  const pY_ = _wY(zn, v1);
+  const pH  = _wY(zn, v2) - pY_;
+  setR(slot.topEdge, pX + pW*.02, pY_, pW*.96, Math.max(0.3, 0.7 * z));
+  const sh = Math.max(0.3, 0.9 * z);
+  setR(slot.s1, pX + pW*.04, pY_ + pH*.28, pW*.92, sh);
+  setR(slot.s2, pX + pW*.04, pY_ + pH*.68, pW*.92, sh);
+  const vH = Math.max(0.3, pH * .030);
+  const vW = pW * .30;
+  const vY = pY_ + pH * .60;
+  for (let j = 0; j < 3; j++) {
+    setR(slot.v[j], pX + pW * (.08 + j * .30), vY + j * Math.max(0.6, vH * 2.0), vW, vH);
+    slot.v[j].style.opacity = f2(Math.min(1, z * 2.0));
+  }
+  const nH = Math.max(0.5, pH * .055);
+  setR(slot.neon, pX + pW*.06, pY_ + pH*.08, pW*.88, nH);
+  slot.neon.style.opacity = f2(Math.min(1, z * 2.5) * (0.4 + 0.6 * window.cssc.bands[1]));
+  const rv = Math.max(0.4, 1.4 * z), mg = Math.max(0.8, 2.5 * z);
+  setC(slot.r[0], pX + mg,      pY_ + mg,      rv);
+  setC(slot.r[1], pX + pW - mg, pY_ + mg,      rv);
+  setC(slot.r[2], pX + mg,      pY_ + pH - mg, rv);
+  setC(slot.r[3], pX + pW - mg, pY_ + pH - mg, rv);
+}
+
+function renderRightWall(slot, z, vCenter) {
+  if (z < 0.025) { slot.grp.style.opacity = 0; return; }
+  const v1 = Math.max(0.01, vCenter - 0.20);
+  const v2 = Math.min(0.99, vCenter + 0.20);
+  slot.grp.style.opacity = f2(Math.min(1, z * 2.0) * 0.85);
+  setP(slot.bg, rwFace(z, 0, 0.68, v1, v2));
+  // Inner details at near-side bounding box
+  const zn  = Math.min(1, z + PDZ);
+  const rxn = RX0 + RXS * zn;
+  const pX  = rxn;
+  const pW  = (SW - rxn) * 0.68;
+  const pY  = _wY(zn, v1);
+  const pH  = _wY(zn, v2) - pY;
+  const svW = Math.max(0.3, 0.9 * z);
+  setR(slot.sv, pX + pW*.35, pY + pH*.04, svW, pH*.92);
+  const shH = Math.max(0.3, 0.9 * z);
+  setR(slot.sh, pX + pW*.04, pY + pH*.52, pW*.92, shH);
+  const nH = Math.max(0.5, pH * .055);
+  setR(slot.neon, pX + pW*.06, pY + pH - pH*.08 - nH, pW*.88, nH);
+  slot.neon.style.opacity = f2(Math.min(1, z * 2.5) * (0.4 + 0.6 * window.cssc.bands[7]));
+  const rv = Math.max(0.4, 1.4 * z), mg = Math.max(0.8, 2.5 * z);
+  setC(slot.r[0], pX + mg,      pY + mg,      rv);
+  setC(slot.r[1], pX + pW - mg, pY + mg,      rv);
+  setC(slot.r[2], pX + mg,      pY + pH - mg, rv);
+  setC(slot.r[3], pX + pW - mg, pY + pH - mg, rv);
+}
+
+function renderLWGrid(e, z, vPos) {
+  if (z < 0.02) { e.style.opacity = 0; return; }
+  const xRight = LX0 - LXS * z;
+  const yCeil  = VPY * (1 - z);
+  const wallH  = SH * z;
+  const h = Math.max(0.6, wallH * 0.030);  // seam joint: 3% of wall height, visible dark cut
+  setR(e, 0, yCeil + vPos * wallH - h * 0.5, xRight, h);
+  e.style.opacity = f2(Math.min(1, z * 2.0) * 0.45);
+}
+
+function renderRWGrid(e, z, vPos) {
+  if (z < 0.02) { e.style.opacity = 0; return; }
+  const xLeft = RX0 + RXS * z;
+  const yCeil = VPY * (1 - z);
+  const wallH = SH * z;
+  const h = Math.max(0.6, wallH * 0.030);
+  setR(e, xLeft, yCeil + vPos * wallH - h * 0.5, SW - xLeft, h);
+  e.style.opacity = f2(Math.min(1, z * 2.0) * 0.45);
+}
+
+function renderLBuilding(slot, z) {
+  const fadeIn  = Math.min(1, (z - 0.08) / 0.17);
+  const fadeOut = Math.min(1, (0.90 - z) / 0.15);
+  const alpha   = Math.max(0, Math.min(fadeIn, fadeOut));
+  if (alpha < 0.01) { slot.grp.style.opacity = 0; return; }
+  slot.grp.style.opacity = f2(alpha * 0.92);
+
+  const bH  = slot.hv * BLDG_H_SCALE * z;
+  const bW  = slot.wv * BLDG_W_SCALE * z;
+  const lx  = LX0 - LXS * z;         // road left edge
+  const by  = BY0 + BYS * z;          // road level (building base)
+  const bX  = lx - bW;               // building sits just left of road edge
+  const bY  = by - bH;               // building top (may be above scene top — SVG clips to viewport)
+
+  setR(slot.body, bX, bY, bW, bH);
+  const bndH = Math.max(0.3, 0.7 * z);
+  setR(slot.b1, bX, bY + bH * 0.32, bW, bndH);
+  setR(slot.b2, bX, bY + bH * 0.64, bW, bndH);
+
+  const wW  = Math.max(0.5, bW * 0.28), wH = Math.max(0.5, bH * 0.075);
+  const wMx = Math.max(0.5, bW * 0.12);
+  const wSY = bY + bH * 0.10, wRG = bH * 0.21;
+  const wOp = f2(Math.min(1, z * 4));
+  for (let r = 0; r < 3; r++) {
+    setR(slot.wins[r*2+0], bX + wMx,           wSY + r*wRG, wW, wH);
+    setR(slot.wins[r*2+1], bX + bW - wMx - wW, wSY + r*wRG, wW, wH);
+    slot.wins[r*2+0].style.opacity = wOp;
+    slot.wins[r*2+1].style.opacity = wOp;
+  }
+
+  const rH = Math.max(0.4, bH * 0.018);
+  setR(slot.roof, bX, bY, bW, rH);
+  slot.roof.style.opacity = f2(Math.min(1, z * 4) * 0.9);
+  const aX = (bX + bW * 0.5).toFixed(1);
+  const aLen = Math.max(1.0, 10 * z);
+  slot.ant.setAttribute('x1', aX); slot.ant.setAttribute('y1', (bY - aLen).toFixed(1));
+  slot.ant.setAttribute('x2', aX); slot.ant.setAttribute('y2', bY.toFixed(1));
+}
+
+function renderRBuilding(slot, z) {
+  const fadeIn  = Math.min(1, (z - 0.08) / 0.17);
+  const fadeOut = Math.min(1, (0.90 - z) / 0.15);
+  const alpha   = Math.max(0, Math.min(fadeIn, fadeOut));
+  if (alpha < 0.01) { slot.grp.style.opacity = 0; return; }
+  slot.grp.style.opacity = f2(alpha * 0.92);
+
+  const bH  = slot.hv * BLDG_H_SCALE * z;
+  const bW  = slot.wv * BLDG_W_SCALE * z;
+  const rx  = RX0 + RXS * z;          // road right edge
+  const by  = BY0 + BYS * z;
+  const bX  = rx;                     // building starts at road right edge
+  const bY  = by - bH;
+
+  setR(slot.body, bX, bY, bW, bH);
+  const bndH = Math.max(0.3, 0.7 * z);
+  setR(slot.b1, bX, bY + bH * 0.32, bW, bndH);
+  setR(slot.b2, bX, bY + bH * 0.64, bW, bndH);
+
+  const wW  = Math.max(0.5, bW * 0.28), wH = Math.max(0.5, bH * 0.075);
+  const wMx = Math.max(0.5, bW * 0.12);
+  const wSY = bY + bH * 0.10, wRG = bH * 0.21;
+  const wOp = f2(Math.min(1, z * 4));
+  for (let r = 0; r < 3; r++) {
+    setR(slot.wins[r*2+0], bX + wMx,           wSY + r*wRG, wW, wH);
+    setR(slot.wins[r*2+1], bX + bW - wMx - wW, wSY + r*wRG, wW, wH);
+    slot.wins[r*2+0].style.opacity = wOp;
+    slot.wins[r*2+1].style.opacity = wOp;
+  }
+
+  const rH = Math.max(0.4, bH * 0.018);
+  setR(slot.roof, bX, bY, bW, rH);
+  slot.roof.style.opacity = f2(Math.min(1, z * 4) * 0.9);
+  const aX = (bX + bW * 0.5).toFixed(1);
+  const aLen = Math.max(1.0, 10 * z);
+  slot.ant.setAttribute('x1', aX); slot.ant.setAttribute('y1', (bY - aLen).toFixed(1));
+  slot.ant.setAttribute('x2', aX); slot.ant.setAttribute('y2', bY.toFixed(1));
+}
+
+function renderCeilBeam(slot, z) {
+  if (z < 0.03) { slot.grp.style.opacity = 0; return; }
+  const lx = 295 * (1 - z), rx = 345 + 295 * z;  // from projection.gml roof formulas
+  const bW = rx - lx;
+  const yCeil = VPY * (1 - z);
+  const bH = Math.max(2, 36 * z);
+  slot.grp.style.opacity = f2(Math.min(1, z * 1.5) * 0.90);
+  setR(slot.beam,  lx, yCeil - bH/2, bW, bH);
+  setR(slot.flang, lx, yCeil - bH/2, bW, Math.max(0.5, bH * .10));
+}
+
+function renderCeilPanel(slot, z) {
+  if (z < 0.03) { slot.grp.style.opacity = 0; return; }
+  const lx = 295 * (1 - z), rx = 345 + 295 * z;
+  const cW = rx - lx;
+  const yCeil = VPY * (1 - z);
+  const pH = Math.max(1, 20 * z);
+  const pY = yCeil - pH / 2;
+  slot.grp.style.opacity = f2(Math.min(1, z * 1.8) * 0.80);
+  setR(slot.panel, lx, pY, cW, pH);
+  const lW = cW * .12;
+  setR(slot.lL, lx + cW * .08, pY, lW, pH);
+  setR(slot.lR, lx + cW * .80, pY, lW, pH);
+  slot.lL.style.opacity = f2(Math.min(1, z * 1.8) * (0.5 + 0.5 * window.cssc.bands[5]));
+  slot.lR.style.opacity = f2(Math.min(1, z * 1.8) * (0.5 + 0.5 * window.cssc.bands[5]));
+}
+
+function renderFloorSeam(e, z) {
+  if (z < 0.02) { e.style.opacity = 0; return; }
+  const y = BY0 + BYS * z;
+  const xl = LX0 - LXS * z, xr = RX0 + RXS * z;
+  const h = Math.max(0.4, 1.8 * z);
+  setR(e, xl, y - h/2, xr - xl, h);
+  e.style.opacity = f2(Math.min(1, z * 3.0) * (0.3 + 0.7 * window.cssc.bands[3]));
+}
+
+function renderDash(e, z) {
+  if (z < 0.02) { e.style.opacity = 0; return; }
+  const sy = VPY + z * (SH - VPY);
+  const dw = Math.max(1.5, 8 * z), dh = Math.max(1, 26 * z);
+  setR(e, VPX - dw/2, sy - dh/2, dw, dh);
+  e.style.opacity = z < 0.08 ? f2(z / 0.08) : '1';
+}
+
+// ── World motion — advance only world.distance ──────────────────────
+function advance(dt) {
+  world.idleTime += dt;
+  if (!world.running) return;
+  const diff = world.targetSpeed - world.speed;
+  world.speed += diff * Math.min(1, dt * 2.6);
+  if (Math.abs(diff) < 0.002) world.speed = world.targetSpeed;
+  const sp = world.speed;
+  world.distance   += sp * dt;   // THE single world motion update
+  world.wheelAngle += sp * 4.6;
+}
+
+// ── Render frame ────────────────────────────────────────────────────
+function renderFrame(ts) {
+  const dt = Math.min((ts - world.lastTime) / 1000, 0.05);
+  world.lastTime = ts;
+  advance(dt);
+  const sp = world.speed;
+
+  // 0. City buildings (city-left/city-right SVG groups are before world-layer — always behind walls)
+  if (renderConfig.city) {
+    for (let i = 0; i < N_BLDG; i++) {
+      renderLBuilding(lbSlots[i], tileZ(BLDG_PERIOD, i, N_BLDG));
+      renderRBuilding(rbSlots[i], tileZ(BLDG_PERIOD, i, N_BLDG));
+    }
+  }
+
+  // 1. Tunnel frames — structural octagons (phase from world.distance)
+  for (let i = 0; i < 7; i++) {
+    const p  = tileZ(FRAME_PERIOD, i, 7);
+    const op = p < 0.78 ? 1.0 : Math.max(0, 1 - (p - 0.78) / 0.22);
+    tfEls[i].setAttribute('points',  octPts(p, 1.00));
+    tfiEls[i].setAttribute('points', octPts(p, 0.88));
+    tfEls[i].style.opacity  = (op * 0.14).toFixed(3);
+    tfiEls[i].style.opacity = (op * 0.06).toFixed(3);
+  }
+
+  // 2. Floor seams (road-surface texture, replaces road-markers)
+  for (let i = 0; i < 10; i++)
+    renderFloorSeam(frsEls[i], tileZ(SEAM_PERIOD, i, 10));
+
+  // 3. Road center dashes
+  for (let i = 0; i < 8; i++)
+    renderDash(frdEls[i], tileZ(DASH_PERIOD, i, 8));
+
+  // 4a. Wall surface grids (continuous horizontal banding — behind tiles)
+  if (renderConfig.surfaceMaterials) {
+    for (let i = 0; i < 16; i++)
+      renderLWGrid(lwGridEls[i], tileZ(WALL_PERIOD * 0.80, i, 16), LWG_V[i]);
+    for (let i = 0; i < 16; i++)
+      renderRWGrid(rwGridEls[i], tileZ(WALL_PERIOD * 0.80, i, 16), RWG_V[i]);
+  }
+
+  // 4b–5. WorldPanel tiles — guarded by renderConfig.wallPanels (GML: world-panel.gml)
+  if (renderConfig.wallPanels) {
+    for (let i = 0; i < 12; i++)
+      renderLeftWall(lwSlots[i], tileZ(WALL_PERIOD, i, 12), LW_V[i]);
+    for (let i = 0; i < 12; i++)
+      renderRightWall(rwSlots[i], tileZ(WALL_PERIOD, i, 12), RW_V[i]);
+  }
+
+  // 6–7. Ceiling beams + light panels (guarded — GML: roof.gml)
+  if (renderConfig.ceiling) {
+    for (let i = 0; i < 4; i++)
+      renderCeilBeam(cbSlots[i], tileZ(CBEAM_PERIOD, i, 4));
+    for (let i = 0; i < 6; i++)
+      renderCeilPanel(cpSlots[i], tileZ(CPANEL_PERIOD, i, 6));
+  }
+
+  // 8. Motion blur — horizontal, scales with speed
+  const blur = (sp * 6).toFixed(1);
+  mbLBlur.setAttribute('stdDeviation', `${blur} 0`);
+  mbRBlur.setAttribute('stdDeviation', `${blur} 0`);
+
+  // 9. Entity idle animation (always runs — independent of world.distance)
+  const t     = world.idleTime;
+  const idleY = Math.sin(t * 2.5) * 2.4;
+  const vibX  = Math.sin(t * 9.8) * (0.5 + sp * 1.0);
+  moto.setAttribute('transform',
+    `translate(${(320 + vibX).toFixed(2)},${(259 + idleY).toFixed(2)})`);
+  spokes.setAttribute('transform', `rotate(${world.wheelAngle.toFixed(1)})`);
+
+  // 10. HUD
+  const spStr = sp.toFixed(2);
+  speedHUD.textContent  = `SPEED ${spStr}`;
+  speedDisp.textContent = `SPEED: ${spStr}`;
+
+  // 11. .world CSS-C shared state (css-c: .world { --distance; --speed; --coherence })
+  document.documentElement.style.setProperty('--distance', world.distance.toFixed(4));
+  document.documentElement.style.setProperty('--speed',    world.speed.toFixed(4));
+
+  requestAnimationFrame(renderFrame);
+}
+
+// ── Controls ────────────────────────────────────────────────────────
+$('btn-start').addEventListener('click', () => {
+  world.running = true;
+  if (world.targetSpeed < 0.1) world.targetSpeed = 1.0;
+});
+$('btn-accel').addEventListener('click', () => {
+  world.running = true;
+  world.targetSpeed = Math.min(world.targetSpeed + 0.5, 3.0);
+});
+$('btn-brake').addEventListener('click', () => {
+  world.targetSpeed = Math.max(world.targetSpeed - 0.5, 0);
+});
+$('btn-stop').addEventListener('click', () => { world.targetSpeed = 0; });
+
+window.addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'Enter')      $('btn-start').click();
+  if (e.key === 'ArrowUp'   || e.key === 'w')  $('btn-accel').click();
+  if (e.key === 'ArrowDown' || e.key === 's')  $('btn-brake').click();
+  if (e.key === 'Escape')                      $('btn-stop').click();
+});
+
+// ── CSS-C surface bindings: all four tunnel surfaces → lattice_state.json ──
+// Declarations: wall-left.cssc, wall-right.cssc, floor.cssc, ceiling.cssc  phase: Sek
+// Serve over HTTP (python -m http.server 8440) — fetch() blocked from file://
+//
+// wall-left  → band_1: depth_fade * (0.4 + 0.6 * band_1_norm)  [amber neon]
+// wall-right → band_7: depth_fade * (0.4 + 0.6 * band_7_norm)  [cyan neon]
+// floor      → band_3: depth_fade * (0.3 + 0.7 * band_3_norm)  [road reflections]
+// ceiling    → band_5: depth_fade * (0.2 + 0.8 * band_5_norm)  [overhead lighting]
+// .world CSS-C: --distance / --speed (per-frame) · --coherence (per-load)
+window.cssc = { bands: Array(9).fill(0.5), coherence: 0 };
+const csscReadout = $('cssc-readout');
+
+(async function initLatticeBinding() {
+  try {
+    const r = await fetch('lattice_state.json');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const state = await r.json();
+    const avgs = Array.from({ length: state.bands }, (_, b) =>
+      state.field.reduce((s, n) => s + n.bands[b], 0) / state.field.length
+    );
+    const mn = Math.min(...avgs), mx = Math.max(...avgs), rng = mx - mn || 1e-9;
+    window.cssc.bands = avgs.map(v => (v - mn) / rng);
+    window.cssc.coherence = state.coherence;
+    document.documentElement.style.setProperty('--coherence', state.coherence.toFixed(6));
+    const b1 = window.cssc.bands[1].toFixed(3);
+    const b3 = window.cssc.bands[3].toFixed(3);
+    const b5 = window.cssc.bands[5].toFixed(3);
+    const b7 = window.cssc.bands[7].toFixed(3);
+    if (csscReadout) csscReadout.textContent =
+      `CSS-C  b1=${b1}  b3=${b3}  b5=${b5}  b7=${b7}  coh=${state.coherence.toFixed(4)}`;
+    console.log('[CSS-C] lattice loaded — bands:', window.cssc.bands.map(v => v.toFixed(3)).join(', '));
+  } catch (e) {
+    if (csscReadout) csscReadout.textContent = 'CSS-C  offline';
+    console.warn('[CSS-C] unavailable:', e.message, '— serve over HTTP: python -m http.server 8440');
+  }
+})();
+
+// ── Bootstrap ────────────────────────────────────────────────────────
+requestAnimationFrame(ts => { world.lastTime = ts; requestAnimationFrame(renderFrame); });
+</script>
+</body>
+</html>

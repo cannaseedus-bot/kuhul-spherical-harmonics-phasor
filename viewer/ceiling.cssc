@@ -1,0 +1,36 @@
+/* ceiling.cssc — CSS-C surface binding
+ * GML surface:   roof.gml  (surface_id="ceiling")
+ * Lattice input: lattice_state.json  (kuhul.lattice.field_state/1, 162 nodes × 9 bands)
+ * Phase:         Sek
+ * Runtime tier:  cpu (fetch → normalize → SVG property)
+ *
+ * Band 5 (SH degree-2 antisymmetric) drives ceiling light fixture opacity.
+ * High band_5 → bright overhead lighting.
+ * Low band_5  → dim, near-dark ceiling (data: normalized 0.000, minimum energy band).
+ */
+
+@compute ceiling_lattice_read {
+  workgroup_size: (162, 1, 1);
+  dispatch: (1, 1, 1);
+
+  inputs:
+    --lattice-field: url(lattice_state.json),
+    --active-band:   5;
+
+  outputs:
+    --band-5;
+
+  phase:    Sek;
+  fallback: wgpu -> sm5 -> cpu;
+}
+
+.ceiling {
+  surface-ref: "roof.gml";
+  compute:     ceiling_lattice_read;
+
+  /* Full formula: opacity = depth_fade(z) * (0.2 + 0.8 * band_5_norm) */
+  --light-intensity: attr(data-lattice-band-5 type(<number>), 0.5);
+
+  phase:    Sek;
+  fallback: cpu;
+}

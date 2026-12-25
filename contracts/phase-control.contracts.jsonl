@@ -1,0 +1,18 @@
+{"@domain":{"id":"phase.geometry","phases":["Pop","Wo","Yax","Sek","Ch'en","Xul"],"kind":"phase_labels","allow":["@category","@if","@for","@invoke","@assert"]}}
+{"@phase":{"name":"Pop","role":"detect","ops":["gramRead","synonym_collapse","manifest_lookup","find_best_pattern_match","xcfe_condition_check"]}}
+{"@phase":{"name":"Wo","role":"bind","ops":["bind_context","branch_select","delegate_to_submicronauts"]}}
+{"@phase":{"name":"Yax","role":"crystallize","ops":["crystallize_expectation","traverse","isolate","simplify"]}}
+{"@phase":{"name":"Sek","role":"collapse","ops":["compose_results","execute_collapse_path","branch_alternate"]}}
+{"@phase":{"name":"Ch'en","role":"verify","ops":["verify_consistency","verify_collapse","redirects_to"]}}
+{"@phase":{"name":"Xul","role":"write","ops":["template_fill","gramWrite","fallback_write"]}}
+
+{"@operator_pair":{"name":"CAUSE","detect_phase":"Pop","emit_phase":"Sek","kind":"long_jump"}}
+{"@operator_pair":{"name":"CONTRAST","detect_phase":"Pop","emit_phase":"Sek","kind":"long_jump"}}
+{"@operator_pair":{"name":"IF","detect_phase":"Pop","emit_phase":"Wo","node":"@if","kind":"control"}}
+{"@operator_pair":{"name":"THEN","detect_phase":"Wo","emit_phase":"Yax","node":"@then","kind":"control"}}
+{"@operator_pair":{"name":"ELSE","detect_phase":"Wo","emit_phase":"Sek","node":"@else","kind":"control"}}
+{"@operator_pair":{"name":"FALLBACK","detect_phase":"Ch'en","emit_phase":"Xul","node":"@else","kind":"control"}}
+
+{"@category":{"@pattern":"WHAT IS *","@topic":"phase.geometry","@template":[{"@set":{"var":"current","value":{"@star":1}}},{"@if":{"@uniq":{"@is_a":{"subject":{"@get":{"var":"current"}},"object":"?target"}}},"@then":[{"@select":{"@is_a":{"subject":{"@get":{"var":"current"}},"object":"?target"},"return":"?target"}}],"@else":[{"@text":"Weather unknown"}]}]}}
+
+{"@category":{"@pattern":"WHAT IS *","@topic":"phase.geometry","@that":"*","@template":[{"@set":{"var":"edge","value":{"@invoke":{"tool":"graph.neighbors","args":{"term":{"@star":1}}}}}},{"@set":{"var":"matched","value":{"@filter":{"input":{"@map":{"input":{"@get":{"var":"edge"}},"ops":["as_is"]}},"ops":["default:"]}}}},{"@assert":{"@invoke":{"tool":"phase.gate","args":{"gate":"dominant_frame_lock","state":{"@get":{"var":"current"}}}}}},{"@if":{"@uniq":[{"@follows":{"subject":"?turn","object":"?prev"}},{"@is_a":{"subject":{"@get":{"var":"current"}},"object":"?target"}}]},"@then":"yes","@else":"no"}]}}

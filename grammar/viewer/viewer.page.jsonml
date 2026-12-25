@@ -1,0 +1,376 @@
+["viewer-page",
+  {
+    "schema": "kuhul.viewer.page/1",
+    "id": "sh-wave-lattice-viewer",
+    "version": "1.0",
+    "authority": "declaration_only",
+    "note": "Declarative page contract for the SH wave lattice viewer. Drives applyPageContract() via phase-bind / nav-bind / surface-bind JsonML. No executable content — all state transitions are grammar-declared, viewer-interpreted."
+  },
+
+  ["meta",
+    ["title", {}, "SH Wave Lattice Viewer"],
+    ["description", {}, "Phase-aware conversational viewer. SVG triangle lattice (sv-pop / sv-yax / sv-sek) is the topology. Chat DAG accumulates semantic evidence. KUHUL phases revolve with track-specific axes."],
+    ["requires", {"schema": "kuhul.semantic.chat-dag/1",    "path": "../conversation/chat-dag.gml"}],
+    ["requires", {"schema": "kuhul.semantic.cfpc-gate/1",   "path": "../cfpc/cfpc-gate.gml"}],
+    ["requires", {"schema": "humor.joke_detection",         "path": "../../contracts/humor-phase-track.contracts.jsonl"}],
+    ["requires", {"schema": "baseball.theory_detection",    "path": "../../contracts/baseball-theory-phase-track.contracts.jsonl"}],
+    ["requires", {"schema": "phase.geometry",               "path": "../../contracts/phase-control.contracts.jsonl"}],
+    ["requires", {"schema": "routes",                       "path": "../../contracts/routes.jsonl"}]
+  ],
+
+  ["lattice",
+    {
+      "topology": "equilateral-triangle",
+      "nodes": 3,
+      "sh-degree": 2,
+      "adjacency": "all-pairs-1-hop",
+      "bfs-pull": "depth × 0.5^hops",
+      "note": "Every node is 1 hop from every other. BFS hop-count replaces step-function: center=depth, adjacent=depth×0.5."
+    },
+    ["node", {"id": "sv-pop", "phase": "Pop", "role": "detect",      "cx": 170, "cy": 130, "r": 38, "default-class": "hot"}],
+    ["node", {"id": "sv-yax", "phase": "Yax", "role": "crystallize", "cx": 300, "cy": 225, "r": 38}],
+    ["node", {"id": "sv-sek", "phase": "Sek", "role": "compose",     "cx": 430, "cy": 130, "r": 38}],
+    ["edge", {"from": "sv-pop", "to": "sv-yax", "hops": 1}],
+    ["edge", {"from": "sv-pop", "to": "sv-sek", "hops": 1}],
+    ["edge", {"from": "sv-yax", "to": "sv-sek", "hops": 1}]
+  ],
+
+  ["well-node-map",
+    {
+      "note": "Domain / track string → lattice node. Governs which SVG node lights when a well is active. Source of truth is WELL_NODE in index.html — this declaration mirrors it."
+    },
+    ["binding", {"domain": "math",             "node": "sv-pop"}],
+    ["binding", {"domain": "advisor",           "node": "sv-pop"}],
+    ["binding", {"domain": "greeting",          "node": "sv-pop"}],
+    ["binding", {"domain": "asx",               "node": "sv-pop"}],
+    ["binding", {"domain": "advisory",          "node": "sv-pop"}],
+    ["binding", {"domain": "graph",             "node": "sv-yax"}],
+    ["binding", {"domain": "jsonml",            "node": "sv-yax"}],
+    ["binding", {"domain": "micronaut",         "node": "sv-yax"}],
+    ["binding", {"domain": "foldgraph",         "node": "sv-yax"}],
+    ["binding", {"domain": "baseball-theory",   "node": "sv-yax"}],
+    ["binding", {"track":  "BASEBALL-µ",        "node": "sv-yax"}],
+    ["binding", {"domain": "kuhul",             "node": "sv-sek"}],
+    ["binding", {"domain": "semantic",          "node": "sv-sek"}],
+    ["binding", {"domain": "kuhul-relational",  "node": "sv-sek"}],
+    ["binding", {"domain": "socialsphere",      "node": "sv-sek"}],
+    ["binding", {"domain": "humor-frame",       "node": "sv-sek"}],
+    ["binding", {"track":  "JOKE-µ",            "node": "sv-sek"}]
+  ],
+
+  ["surfaces",
+
+    ["surface", {"id": "chat", "kind": "modal", "z-index": 50, "default": "closed", "el": "#chat-modal"},
+      ["open-trigger",  {"event": "modal-bind",    "attrs": {"action": "open"}}],
+      ["open-trigger",  {"event": "fab-click",     "el": "#chat-fab"}],
+      ["close-trigger", {"event": "modal-bind",    "attrs": {"action": "close"}}],
+      ["close-trigger", {"event": "keydown",       "key": "Escape"}],
+      ["close-trigger", {"event": "backdrop-click","el": "#chat-modal"}],
+      ["close-trigger", {"event": "button-click",  "el": "#chat-close"}],
+      ["transition",
+        ["phase-bind", {"slot": "#chat-modal", "class": "open", "phase": "home"}]
+      ]
+    ],
+
+    ["surface", {"id": "profile", "kind": "panel", "default": "hidden", "el": "#surface"},
+      ["open-trigger",  {"event": "surface-bind",  "attrs": {"id": "profile"}}],
+      ["open-trigger",  {"event": "user-input",    "pattern": "^show(?: my| the)? profile$", "flags": "i"}],
+      ["close-trigger", {"event": "dismiss",       "el": ".surface-close"}],
+      ["transition",
+        ["phase-bind", {"slot": "#surface", "class": "active", "phase": "profile"},
+          ["nav-bind", {"selector": ".topbar-btn[data-phase='profile']", "class": "active"}]
+        ]
+      ]
+    ],
+
+    ["surface", {"id": "notes", "kind": "panel", "default": "hidden", "el": "#surface"},
+      ["open-trigger",  {"event": "surface-bind",  "attrs": {"id": "notes"}}],
+      ["open-trigger",  {"event": "user-input",    "pattern": "^show(?: my| the)? notes$", "flags": "i"}],
+      ["close-trigger", {"event": "dismiss",       "el": ".surface-close"}],
+      ["transition",
+        ["phase-bind", {"slot": "#surface", "class": "active", "phase": "notes"},
+          ["nav-bind", {"selector": ".topbar-btn[data-phase='notes']", "class": "active"}]
+        ]
+      ]
+    ],
+
+    ["surface", {"id": "connections", "kind": "panel", "default": "hidden", "el": "#surface"},
+      ["open-trigger",  {"event": "surface-bind",  "attrs": {"id": "connections"}}],
+      ["open-trigger",  {"event": "user-input",    "pattern": "^show(?: my| the)? connections$", "flags": "i"}],
+      ["close-trigger", {"event": "dismiss",       "el": ".surface-close"}],
+      ["transition",
+        ["phase-bind", {"slot": "#surface", "class": "active", "phase": "connections"},
+          ["nav-bind", {"selector": ".topbar-btn[data-phase='connections']", "class": "active"}]
+        ]
+      ]
+    ],
+
+    ["surface",
+      {
+        "id": "green-screen", "kind": "canvas-layer", "z-index": 0, "default": "inactive",
+        "el": "#chroma-bg", "toggle-btn": "#toggle-chroma",
+        "note": "feColorMatrix alpha row [-0.5 -1 0.5 0 1] keys on green. authority=declaration_only — svg_compiler skips, browser executes."
+      },
+      ["toggle-trigger",  {"event": "button-click", "el": "#toggle-chroma"}],
+      ["requires",        {"capability": "navigator.mediaDevices.getUserMedia"}],
+      ["filter",          {"id": "chroma-green", "type": "feColorMatrix",
+                           "color-interpolation-filters": "sRGB",
+                           "matrix": "1 0 0 0 0 / 0 1 0 0 0 / 0 0 1 0 0 / -0.5 -1 0.5 0 1",
+                           "authority": "declaration_only"}],
+      ["active-state",    {"border-color": "var(--green)", "indicator-el": "#toggle-chroma"}]
+    ],
+
+    ["surface",
+      {
+        "id": "well-strip", "kind": "indicator-strip", "default": "empty",
+        "el": "#well-strip",
+        "note": "Chips rendered per active semantic well. Each chip shows id, depth, category, node_id."
+      },
+      ["updates-on", {"event": "well-bind"}],
+      ["updates-on", {"event": "applyWells"}],
+      ["chip-schema", {"fields": ["id", "depth", "category", "node_id"]}]
+    ],
+
+    ["surface",
+      {
+        "id": "dag-badge", "kind": "counter-badge", "default": "0 findings",
+        "el": "#dag-badge",
+        "note": "Updates on every dagAddNode call. Resets on dagReset."
+      },
+      ["updates-on",    {"event": "dagAddNode"}],
+      ["updates-on",    {"event": "dagReset"}],
+      ["disclose-gate", {"confidence-threshold": 0.72, "or": "anchor-node-present",
+                         "note": "Disclosure fires when confidence >= 0.72 OR an anchor node is present. The anchor bypass is xcfe:closure-verified — it does not lower the threshold, it replaces the check."}]
+    ],
+
+    ["surface",
+      {
+        "id": "conn-beacon", "kind": "status-indicator", "default": "idle",
+        "el": "#conn-beacon",
+        "note": "Active during model fetch / research cycle. Receives 'received' flash on response arrival."
+      },
+      ["active-on",   {"event": "fetch-start"}],
+      ["inactive-on", {"event": "fetch-complete"}],
+      ["flash",       {"class": "received", "duration-ms": 450}]
+    ]
+  ],
+
+  ["tracks",
+
+    ["track",
+      {
+        "id": "JOKE-µ", "node": "sv-sek", "axes-y": "humor-frame",
+        "well-category": "humor", "well-depth-fn": "min(0.9, 0.3 + evidence_count × 0.08)",
+        "first-dag-node": "evidence/observed",
+        "z-axis-activates": "Sek",
+        "contract": "humor.joke_detection"
+      },
+      ["admission", {"kind": "declared_humor",       "signals": "explicit_humor AND NOT advisory",          "priority": 1}],
+      ["admission", {"kind": "conventional_delivery","signals": "setup AND dual",                            "priority": 2}],
+      ["admission", {"kind": "implicit_humor",       "signals": "dual AND hypo AND NOT advisory",           "priority": 3}],
+      ["admission", {"kind": "retroactive_reframe",  "signals": "punch AND NOT advisory",                   "priority": 4}],
+      ["unresolved",{"kind": "pending",              "signals": "(setup OR dual OR hypo) AND NOT advisory"}],
+      ["veto",      {"condition": "manifest_authority == -1"}],
+      ["axes-override",
+        ["pop",   {"X": "semantic_trap:{admission}", "Y": "humor-frame", "Z": "null"}],
+        ["sek",   {"Z": "that — activates from dag.edges"}],
+        ["ch-en", {"forbidden": "exit_fiction_frame"}]
+      ],
+      ["visual", {"well-class": "track-humor", "active-border": "var(--green)", "indicator": "#toggle-track-humor"}]
+    ],
+
+    ["track",
+      {
+        "id": "BASEBALL-µ", "node": "sv-yax", "axes-y": "baseball-theory",
+        "well-category": "baseball-theory", "well-depth-fn": "min(0.9, 0.4 + verified_evidence_count × 0.12)",
+        "first-dag-node": "claim/unverified",
+        "z-axis-activates": "Wo",
+        "contract": "baseball.theory_detection"
+      },
+      ["admission", {"kind": "theoretical_assertion","signals": "baseball AND theory AND NOT punch AND NOT advisory", "priority": 1}],
+      ["veto",      {"condition": "JOKE-µ zone == ADMISSIBLE AND admission == declared_humor",
+                     "note": "Explicit humor overrides baseball terminology — delivery aliases do not select the theory frame."}],
+      ["axes-override",
+        ["pop",   {"X": "theory_candidate:{domain}", "Y": "theory_domain", "Z": "prior_baseball_context|null"}],
+        ["wo",    {"Z": "prior_baseball_context — activates here, pulls prior thread"}],
+        ["ch-en", {"criterion": "statistical_coherence", "forbidden": "invent_statistics"}]
+      ],
+      ["visual", {"well-class": "track-baseball", "active-border": "var(--accent)"}]
+    ],
+
+    ["track",
+      {
+        "id": "ADVISOR-µ", "node": "sv-pop", "axes-y": "advisory",
+        "note": "Ethical/advisory frame. Strengthens when advisory signal present, weakens joke routing."
+      },
+      ["admission", {"kind": "ethical_query", "signals": "advisory AND NOT setup AND NOT dual", "priority": 1}],
+      ["excluded",  {"signals": "advisory AND NOT setup AND NOT dual", "zone": "EXCLUDED"}]
+    ]
+  ],
+
+  ["dag",
+    {
+      "schema": "kuhul.semantic.chat-dag/1",
+      "threshold": 0.72,
+      "max-wells": 16,
+      "note": "Chat DAG state. Nodes: claim/evidence/anchor/gap. Edges: supports/contradicts/implies/resolves. Disclosure fires at confidence >= threshold OR anchor present."
+    },
+    ["node-types",
+      ["type", {"name": "claim",    "op": "OP_PROPAGATE", "status": "unverified", "wave": "precessing phasor"}],
+      ["type", {"name": "evidence", "op": "OP_GRAVITATE",  "status": "observed",   "wave": "captured attractor"}],
+      ["type", {"name": "anchor",   "op": "OP_ANCHOR",     "status": "disclosed",  "wave": "fixed reference frame", "bypasses-threshold": true}],
+      ["type", {"name": "gap",      "op": "OP_COMPARE",    "status": "open",       "wave": "no well found", "cfpc-trigger": "immediate"}]
+    ],
+    ["edge-types",
+      ["type", {"name": "supports",    "weight-sign": "positive"}],
+      ["type", {"name": "contradicts", "weight-sign": "negative"}],
+      ["type", {"name": "implies",     "weight-sign": "conditional"}],
+      ["type", {"name": "resolves",    "source": "gap", "target": "claim", "closes-gap": true}]
+    ],
+    ["cfpc",
+      {"model": "gemma3", "port": 17882, "authority": "question_only",
+       "contract": "kuhul.semantic.cfpc-gate/1",
+       "fires-on": "gap.status == open",
+       "urgency-0": "immediate — gap node",
+       "forbidden": ["disclosure", "relation-modification", "node-promotion"]}
+    ],
+    ["disclose",
+      {"fires-on": "confidence >= 0.72 OR anchor-node-present",
+       "produces": ["surface-bind", {"id": "dag-output", "phase": "Xul"}],
+       "records": "dag:disclose to session"}
+    ]
+  ],
+
+  ["vector-bind-declarations",
+    {
+      "note": "Semantic render bindings. Sek 5-tuple IS the animation state — no keyframes. predicted−observed IS the frame delta. competing_explanations.length IS the branch count. Amplitude IS the well depth. Two constraints closed here: (1) competing_explanations arity bounded with merge rule; (2) predicted_outcome / observed_feedback declared co-spatial so delta is well-typed."
+    },
+
+    ["vector-bind",
+      {
+        "schema": "kuhul.viewer.vector-bind/1",
+        "track": "BASEBALL-µ",
+        "basis": ["proposed_mechanism", "competing_explanations", "context", "predicted_outcome", "observed_feedback"],
+        "metric": "slot-weighted",
+        "z-activates": "Wo",
+        "amplitude": "baseballDepth(dag.nodes)",
+        "composition-order": ["amplitude_scale", "delta_compute", "channel_map", "key_out", "feColorMatrix"],
+        "note": "Z activates at Wo — the full prior-thread context feeds into every render frame. Amplitude = verified evidence count scaled; low amplitude = branches spread, motion tentative. amplitude_scale runs first so both chroma and motion commit proportionally to evidence."
+      },
+      ["delta-channel",
+        {
+          "predicted": "predicted_outcome",
+          "observed":  "observed_feedback",
+          "co-spatial": true,
+          "basis-type": "coordinate",
+          "null-behavior": "collapse-to-zero",
+          "zero-delta-render": "collapse-to-proposed",
+          "zero-delta-note": "Theory confirmed: predicted == observed. Render proposed_mechanism alone — branches dissolve, the validated trajectory is the full frame. The theory is correct; show only the mechanism."
+        }
+      ],
+      ["branch-channel",
+        {
+          "field":    "competing_explanations",
+          "max_arity": 4,
+          "merge":    "ghost",
+          "empty-arity-fallback": "single-trajectory",
+          "note": "Max 4 concurrent ghosted branches. Beyond 4, fold into dominant branch by weight. Empty = single-trajectory (same render as proposed_mechanism alone). ghost: N translucent overlapping paths rendered concurrently — each branch is a possible future / competing well."
+        }
+      ],
+      ["project",
+        {
+          "target":        "green-screen",
+          "render-target": "svg-feColorMatrix",
+          "matrix":        "feColorMatrix",
+          "authority":     "declaration_only",
+          "channel-map": {
+            "proposed_mechanism":        "R",
+            "competing_explanations":    "G",
+            "context":                   "B",
+            "delta(predicted-observed)": "A",
+            "note": "R=primary trajectory, G=branch strength, B=scene (keyable), A=error signal/confidence. feColorMatrix receives this RGBA projection and composites over the keyed video layer."
+          },
+          "key-out": [],
+          "key-out-note": "Add 'context' to key-out to suppress scene channel and render only mechanism + branches + delta."
+        }
+      ]
+    ],
+
+    ["vector-bind",
+      {
+        "schema": "kuhul.viewer.vector-bind/1",
+        "track": "JOKE-µ",
+        "basis": ["proposed_mechanism", "competing_explanations", "context", "predicted_outcome", "observed_feedback"],
+        "metric": "slot-weighted",
+        "z-activates": "Sek",
+        "amplitude": "jokeDepth(dag.nodes)",
+        "composition-order": ["amplitude_scale", "delta_compute", "channel_map", "key_out", "feColorMatrix"],
+        "note": "Z activates at Sek — joke is self-contained fiction; prior context enriches but isn't loaded until composition. Single-trajectory dominant: joke has one punchline path. Competing branches collapse at Sek (the punchline is the collapse event)."
+      },
+      ["delta-channel",
+        {
+          "predicted": "predicted_outcome",
+          "observed":  "observed_feedback",
+          "co-spatial": true,
+          "basis-type": "coordinate",
+          "null-behavior": "collapse-to-zero",
+          "zero-delta-render": "show-merge",
+          "zero-delta-note": "Punchline resolved: setup expectation == punchline outcome (zero surprise, closed joke). show-merge with select-dominant displays the collapsed result — the dominant frame won, render it explicitly. The merge IS the punchline; showing it is the correct confirmed state."
+        }
+      ],
+      ["branch-channel",
+        {
+          "field":    "competing_explanations",
+          "max_arity": 2,
+          "merge":    "select-dominant",
+          "empty-arity-fallback": "single-trajectory",
+          "note": "Jokes typically have one right frame (the punchline collapses). max_arity:2 (setup frame vs punchline frame). merge:select-dominant — at Sek, the punchline wins and suppresses the setup branch. The collapse IS the animation event."
+        }
+      ],
+      ["project",
+        {
+          "target":        "green-screen",
+          "render-target": "svg-feColorMatrix",
+          "matrix":        "feColorMatrix",
+          "authority":     "declaration_only",
+          "channel-map": {
+            "proposed_mechanism":        "R",
+            "competing_explanations":    "G",
+            "context":                   "B",
+            "delta(predicted-observed)": "A",
+            "note": "Same channel-map as BASEBALL-µ. For jokes: A channel carries the punchline surprise amplitude — the delta between setup expectation and punchline resolution."
+          },
+          "key-out": ["context"],
+          "key-out-note": "Context keyed out by default for jokes — the fiction frame is the whole scene; keying it out renders only the semantic collision (R+G+A channels)."
+        }
+      ]
+    ]
+  ],
+
+  ["grammar-refs",
+    ["ref", {"id": "kuhul.semantic.chat-dag/1",
+             "path": "../conversation/chat-dag.gml",
+             "role": "DAG node types, edge relations, CFPC gate trigger, disclosure gate"}],
+    ["ref", {"id": "kuhul.semantic.cfpc-gate/1",
+             "path": "../cfpc/cfpc-gate.gml",
+             "role": "CFPC authority boundary, gemma3 invocation, forbidden ops, gap lifecycle"}],
+    ["ref", {"id": "humor.joke_detection",
+             "path": "../../contracts/humor-phase-track.contracts.jsonl",
+             "role": "JOKE-µ phase axes, well depth function, fiction frame, Ch'en frame-escape verification"}],
+    ["ref", {"id": "baseball.theory_detection",
+             "path": "../../contracts/baseball-theory-phase-track.contracts.jsonl",
+             "role": "BASEBALL-µ phase axes, Z activates at Wo, five Sek slots, Ch'en statistical coherence"}],
+    ["ref", {"id": "phase.geometry",
+             "path": "../../contracts/phase-control.contracts.jsonl",
+             "role": "KUHUL phase labels, operator pairs, control flow as phase-straddling declarations"}],
+    ["ref", {"id": "routes",
+             "path": "../../contracts/routes.jsonl",
+             "role": "22 route declarations spanning fs/graph/math/ts/runtime/compiler/embed/model/runner"}],
+    ["ref", {"id": "JSONML.GRAMMAR",
+             "path": "../JSONML.GRAMMAR.ebnf",
+             "role": "Route production, METHOD/PATH terminals, phase grammar, score_invoke"}],
+    ["ref", {"id": "JSONML.SPEC",
+             "path": "../../spec/JSONML.SPEC.md",
+             "role": "§14.1 CI/CL runner, §14.2 route methods, §21 phase geometry"}]
+  ]
+]

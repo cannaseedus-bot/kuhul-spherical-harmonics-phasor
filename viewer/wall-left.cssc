@@ -1,0 +1,58 @@
+/* wall-left.cssc — CSS-C surface binding
+ * GML surface:   viewer/wall-left.gml  (surface_id="wall-left")
+ * Lattice input: lattice_state.json    (kuhul.lattice.field_state/1, 162 nodes × 9 bands)
+ * Phase:         Sek (component-level field evaluation)
+ * Runtime tier:  cpu (fetch → normalize → SVG property)
+ *
+ * Invariant: this file consumes declared inputs, produces typed outputs.
+ *   It does not create scene entities, mutate lattice state, or authorize generation.
+ *   GML declares what exists. CSS-C declares how compute fields affect it.
+ */
+
+:root {
+  --lattice-nodes: 162;
+  --lattice-bands: 9;
+}
+
+/* ── Lattice field read ──────────────────────────────────────────────── */
+/* cpu-tier: fetch lattice_state.json, average per-band, normalize 0-1  */
+/* wgpu-tier (future): direct buffer read from optical_processor output  */
+
+@compute wall_lattice_read {
+  workgroup_size: (162, 1, 1);
+  dispatch: (1, 1, 1);
+
+  inputs:
+    --lattice-field: url(lattice_state.json),
+    --active-band:   1;
+
+  outputs:
+    --band-0, --band-1, --band-2,
+    --band-3, --band-4, --band-5,
+    --band-6, --band-7, --band-8;
+
+  phase:    Sek;
+  fallback: wgpu -> sm5 -> cpu;
+}
+
+/* ── Surface binding: left wall neon intensity ──────────────────────── */
+/* band_1 (inject-band from test_wave_program.svg3d) → amber neon strip  */
+/* band_7 (high-energy symmetric band) → used by wall-right.cssc         */
+
+.wall-left {
+  surface-ref: "wall-left.gml";
+  compute:     wall_lattice_read;
+
+  /* Normalized band_1 value (0-1 across all bands) drives neon opacity. */
+  /* Full formula: opacity = depth_fade(z) * (0.4 + 0.6 * band_1_norm)  */
+  --neon-intensity: attr(data-lattice-band-1 type(<number>), 0.5);
+
+  phase:    Sek;
+  fallback: cpu;
+}
+
+/* ── Compiler note ──────────────────────────────────────────────────── */
+/* workgroup_size (64, 48, 56) in demo.cssc = 172,032 invocations.       */
+/* WebGPU maxComputeInvocationsPerWorkgroup = 256.                        */
+/* Correct form: workgroup_size: (8, 8, 1) with uniform M=64, N=48, K=56.*/
+/* This file uses (162, 1, 1) = 162 invocations — within the limit.      */

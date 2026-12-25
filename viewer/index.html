@@ -1,0 +1,3032 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kuhul · Wave Lattice</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#10211d">
+  <style>
+    /* ── tokens ──────────────────────────────────────────── */
+    :root {
+      color-scheme: dark;
+      --ink: #e7fff4;
+      --muted: #91b4a7;
+      --green: #7dffb2;
+      --blue: #67d7ff;
+      --top-h: 48px;
+    }
+
+    /* ── reset ───────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      font: 15px system-ui, sans-serif;
+      color: var(--ink);
+      background: #08110f;
+    }
+
+    /* ── topbar ──────────────────────────────────────────── */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0; height: var(--top-h);
+      background: rgba(8,17,15,.88); backdrop-filter: blur(12px);
+      border-bottom: 1px solid #245044;
+      display: flex; align-items: center; gap: 10px;
+      padding: 0 18px; z-index: 30;
+    }
+    .mark {
+      flex-shrink: 0; width: 32px; height: 32px;
+      border: 2px solid var(--green); border-radius: 50%;
+      display: grid; place-items: center;
+      color: var(--green); font-weight: 800; font-size: 13px;
+      box-shadow: 0 0 14px #58ffad55;
+    }
+    .topbar-title {
+      flex-shrink: 0; font-size: 13px; font-weight: 700;
+      letter-spacing: .1em; color: var(--green);
+    }
+    #account-status {
+      flex: 1; min-width: 0; color: var(--muted); font-size: 11px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    #google-login { flex-shrink: 0; }
+    .topbar-btn {
+      flex-shrink: 0; background: none; border: 1px solid #2b5145;
+      border-radius: 8px; color: var(--muted); font: 11px system-ui, sans-serif;
+      padding: 5px 10px; cursor: pointer; transition: color .15s, border-color .15s;
+    }
+    .topbar-btn:hover { color: var(--ink); border-color: var(--green); }
+
+    /* ── full-screen lattice ─────────────────────────────── */
+    .lattice {
+      position: fixed;
+      top: var(--top-h); bottom: 0; left: 0; right: 0;
+      overflow: hidden;
+      will-change: transform;
+      transform-origin: center center;
+    }
+    .lattice svg { width: 100%; height: 100%; display: block; background: transparent; }
+    /* camera: panels injected into the lattice by storyboard-frame */
+    .sb-panel {
+      position: absolute; border: 1px solid #245044; border-radius: 8px;
+      background: rgba(13,27,24,.85); overflow: hidden;
+      pointer-events: none;
+    }
+    .sb-panel.comic { border: 2px solid #397262; border-radius: 3px; box-shadow: 0 0 0 4px #0d1b18; }
+    .sb-panel canvas { width: 100%; height: 100%; display: block; }
+    /* camera-cut: flash frame on hard cut */
+    @keyframes cam-cut { 0%,100%{opacity:1} 20%{opacity:0} }
+    .cam-cut-flash { animation: cam-cut .18s ease-out; }
+    .edge { stroke: #2e6c5d; stroke-width: 2; }
+    .wave { fill: none; stroke: var(--blue); stroke-width: 2; stroke-dasharray: 5 7; animation: flow 1.7s linear infinite; }
+    .node { fill: #123c32; stroke: var(--green); stroke-width: 2; }
+    .node.hot { fill: #245f4d; filter: url(#glow); }
+    text { fill: var(--ink); font-family: inherit; }
+    @keyframes flow { to { stroke-dashoffset: -24; } }
+
+    /* ── well states ─────────────────────────────────────── */
+    .node.well-low  { fill: #1c4d40; }
+    .node.well-mid  { fill: #2a6855; filter: url(#glow); }
+    .node.well-high { fill: #3dba80; filter: url(#glow-strong); animation: well-pulse 1.4s ease-in-out infinite; }
+    @keyframes well-pulse { 0%,100% { opacity:1; } 50% { opacity:.65; } }
+
+    /* ── well strip — floating bottom-left ───────────────── */
+    #well-strip {
+      position: absolute; bottom: 16px; left: 16px;
+      display: flex; flex-wrap: wrap; gap: 5px; max-width: 280px;
+      pointer-events: none;
+    }
+    .well-chip {
+      display: flex; align-items: center; gap: 5px;
+      background: rgba(13,42,36,.85); border: 1px solid #2a5a4a;
+      border-radius: 10px; padding: 3px 9px 3px 7px;
+      font-size: 10px; color: var(--muted);
+      transition: border-color .4s, color .4s;
+      backdrop-filter: blur(4px);
+    }
+    .well-chip.strong { border-color: var(--green); color: var(--green); }
+    .well-chip .wbar {
+      display: inline-block; height: 3px; border-radius: 2px;
+      background: currentColor; min-width: 2px; transition: width .6s ease;
+    }
+
+    /* ── vector-bind semantic overlay ───────────────────── */
+    .vb-branch {
+      fill: none; stroke: var(--green); stroke-width: 2px;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.3s ease, stroke-width 0.3s ease, stroke 0.3s ease;
+    }
+    #vb-delta-ring {
+      fill: none; pointer-events: none;
+      transition: opacity 0.4s ease, stroke 0.4s ease, stroke-width 0.4s ease;
+    }
+
+    /* ── chroma-key background layer ────────────────────── */
+    .chroma-bg-layer {
+      display: none; position: absolute; inset: 0;
+      width: 100%; height: 100%; object-fit: cover;
+      filter: url(#chroma-green);
+      z-index: 0; pointer-events: none;
+    }
+    .chroma-bg-layer.active { display: block; }
+
+    /* ── video overlay ───────────────────────────────────── */
+    #video { display: none; position: absolute; inset: 12px; background: #050908; border-radius: 12px; overflow: hidden; z-index: 2; }
+    #video iframe { width: 100%; height: 100%; border: 0; }
+    #video.show { display: block; }
+    .video-fallback { position: absolute; left: 18px; bottom: 18px; z-index: 3; color: #e7fff4; background: #10211dcc; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
+    .video-fallback a { color: var(--green); font-weight: 700; }
+    .close-video { position: absolute; right: 8px; top: 8px; z-index: 3; padding: 5px 9px; background: var(--green); border: 0; border-radius: 6px; cursor: pointer; font-size: 12px; }
+
+    /* ── content overlay (profile / notes / connections) ─── */
+    .content-overlay {
+      position: fixed; top: var(--top-h); bottom: 0; left: 0; right: 0;
+      display: flex; align-items: flex-start; justify-content: center;
+      padding: 32px 24px; overflow-y: auto;
+      background: rgba(5,13,11,.75); backdrop-filter: blur(8px);
+      opacity: 0; pointer-events: none;
+      transition: opacity .3s ease; z-index: 20;
+    }
+    .content-overlay.active { opacity: 1; pointer-events: auto; }
+    .surface-wrap { width: min(560px, 100%); margin: 0 auto; }
+    .surface {
+      background: #0d1b18; border: 1px solid #245044; border-radius: 16px; padding: 24px;
+    }
+    .surface[hidden] { display: none; }
+    .surface h3 { font-size: 20px; margin-bottom: 8px; }
+    .surface p { color: var(--muted); line-height: 1.6; margin-bottom: 16px; font-size: 14px; }
+    .surface form { display: flex; flex-direction: column; gap: 12px; }
+    .surface label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
+    .surface input[type=text] {
+      background: #08110f; border: 1px solid #397262; border-radius: 9px;
+      padding: 11px 14px; color: var(--ink); font: inherit; outline: none;
+      transition: border-color .2s;
+    }
+    .surface input[type=text]:focus { border-color: var(--green); }
+    .surface .save-btn {
+      align-self: flex-start; background: var(--green); color: #062016;
+      border: 0; border-radius: 9px; padding: 10px 18px;
+      font-weight: 700; cursor: pointer; font: inherit;
+    }
+    .close-panel {
+      margin-top: 10px; background: none; border: 1px solid #2b5145;
+      color: var(--muted); border-radius: 9px; padding: 8px 14px;
+      cursor: pointer; font: 13px system-ui, sans-serif;
+    }
+    .close-panel:hover { border-color: var(--muted); color: var(--ink); }
+
+    /* ── chat FAB ────────────────────────────────────────── */
+    .chat-fab {
+      position: fixed; bottom: 24px; right: 24px;
+      background: var(--green); color: #062016;
+      border: 0; border-radius: 28px;
+      padding: 12px 20px 12px 16px;
+      display: flex; align-items: center; gap: 8px;
+      font-weight: 700; font-size: 14px; cursor: pointer;
+      box-shadow: 0 4px 24px #7dffb244; z-index: 40;
+      transition: transform .2s, box-shadow .2s, opacity .25s;
+    }
+    .chat-fab:hover { transform: translateY(-2px); box-shadow: 0 6px 32px #7dffb266; }
+    .chat-fab.hidden-fab { opacity: 0; pointer-events: none; transform: translateY(8px); }
+    .fab-ico { font-size: 18px; line-height: 1; }
+
+    /* ── chat modal ──────────────────────────────────────── */
+    .chat-modal {
+      position: fixed; inset: 0; z-index: 50;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    .chat-modal::before {
+      content: ''; position: absolute; inset: 0;
+      background: rgba(5,13,11,.65); backdrop-filter: blur(6px);
+      opacity: 0; transition: opacity .3s; pointer-events: none;
+    }
+    .chat-modal.open { pointer-events: auto; }
+    .chat-modal.open::before { opacity: 1; }
+
+    .chat-sheet {
+      position: relative; z-index: 1;
+      width: min(1140px, 95vw);
+      height: 90vh;
+      background: #0d1b18;
+      border: 1px solid #245044;
+      border-radius: 16px;
+      display: flex; flex-direction: column;
+      transform: translateY(32px) scale(.97);
+      opacity: 0;
+      transition: transform .35s cubic-bezier(.22,.61,.36,1), opacity .28s;
+    }
+    .chat-modal.open .chat-sheet { transform: translateY(0) scale(1); opacity: 1; }
+
+    /* two-column layout: sidebar + main */
+    .chat-layout {
+      flex: 1; display: flex; overflow: hidden;
+      border-radius: 0 0 16px 16px;
+    }
+    .chat-sidebar {
+      width: 220px; flex-shrink: 0;
+      background: #080f0d; border-right: 1px solid #1e3d35;
+      display: flex; flex-direction: column; overflow: hidden;
+      border-radius: 0 0 0 16px;
+    }
+    /* user profile card */
+    .user-profile-card {
+      padding: 14px 12px 12px; flex-shrink: 0;
+      border-bottom: 1px solid #1e3d35;
+    }
+    .upc-avatar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .upc-avatar {
+      width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
+      background: #143b32; border: 2px solid #397262;
+      display: grid; place-items: center; overflow: hidden;
+      font-size: 15px; font-weight: 700; color: var(--green);
+    }
+    .upc-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+    .upc-info { flex: 1; min-width: 0; }
+    .upc-name  { font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .upc-email { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .upc-session {
+      font-size: 10px; color: var(--muted); font-family: monospace;
+      background: #060d0b; border: 1px solid #1e3d35; border-radius: 6px;
+      padding: 3px 7px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .upc-actions { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+    .upc-btn {
+      flex: 1; padding: 5px 8px; background: none;
+      border: 1px solid #2a5a4a; border-radius: 6px;
+      color: var(--muted); font-size: 11px; cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .upc-btn:hover { background: #0f2a28; color: var(--ink); }
+    .upc-signin { display: flex; align-items: center; }
+    .sidebar-head {
+      padding: 10px 12px 8px; flex-shrink: 0;
+      font-size: 10px; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .07em;
+      border-bottom: 1px solid #1e3d35;
+    }
+    /* in-chat menu card */
+    .menu-card {
+      background: #0a1a17; border: 1px solid #245044; border-radius: 12px;
+      overflow: hidden; margin: 2px 0; width: 100%;
+    }
+    .menu-card-head {
+      padding: 10px 14px 8px; border-bottom: 1px solid #1e3d35;
+      font-size: 11px; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .07em;
+    }
+    .menu-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px; cursor: pointer;
+      border-bottom: 1px solid #122820;
+      transition: background .15s;
+    }
+    .menu-row:last-child { border-bottom: 0; }
+    .menu-row:hover { background: #0f2a24; }
+    .menu-row-icon { font-size: 15px; flex-shrink: 0; }
+    .menu-row-body { flex: 1; min-width: 0; }
+    .menu-row-title { font-size: 13px; color: var(--ink); font-weight: 600; }
+    .menu-row-hint  { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .menu-row-cmd   { font-size: 10px; color: var(--green); font-family: monospace; flex-shrink: 0; }
+    .sidebar-list {
+      flex: 1; overflow-y: auto; padding: 4px 0;
+      scrollbar-width: thin; scrollbar-color: #397262 transparent;
+    }
+    .sidebar-list::-webkit-scrollbar { width: 3px; }
+    .sidebar-list::-webkit-scrollbar-thumb { background: #397262; border-radius: 3px; }
+    .sidebar-entry {
+      padding: 9px 12px; cursor: pointer;
+      border-left: 2px solid transparent;
+      transition: background .15s, border-color .15s;
+    }
+    .sidebar-entry:hover { background: #0f2a28; }
+    .sidebar-entry.active { border-left-color: var(--green); background: #0f2a24; }
+    .sidebar-entry-label {
+      font-size: 12px; color: var(--ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sidebar-entry-time { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .sidebar-new {
+      margin: 8px 10px; padding: 7px 10px;
+      background: none; border: 1px solid #2a5a4a; border-radius: 8px;
+      color: var(--green); font-size: 11px; font-weight: 700; cursor: pointer;
+      text-align: center; transition: background .15s;
+    }
+    .sidebar-new:hover { background: #0f2a24; }
+    .chat-main {
+      flex: 1; display: flex; flex-direction: column; overflow: hidden;
+      border-radius: 0 0 16px 0;
+    }
+
+    /* sheet header */
+    .chat-sheet-head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid #1e3d35; flex-shrink: 0;
+    }
+    .chat-brand {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 13px; font-weight: 700; color: var(--green); flex-shrink: 0;
+    }
+    .chat-brand .kavatar {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #143b32; border: 1px solid #397262;
+      display: grid; place-items: center;
+      font-size: 11px; font-weight: 700; color: var(--green);
+    }
+    .phase-nav { flex: 1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+    .phase-nav::-webkit-scrollbar { display: none; }
+    .pnav-btn {
+      flex-shrink: 0; background: none; border: 1px solid transparent;
+      border-radius: 8px; padding: 4px 10px;
+      color: var(--muted); font: 11px system-ui, sans-serif;
+      cursor: pointer; white-space: nowrap;
+      transition: color .15s, border-color .15s, background .15s;
+    }
+    .pnav-btn:hover { color: var(--ink); border-color: #2a5a4a; }
+    .pnav-btn.active { color: var(--green); border-color: var(--green); background: #0f2a24; }
+    .chat-close {
+      flex-shrink: 0; background: none; border: none; color: var(--muted);
+      font-size: 18px; line-height: 1; cursor: pointer;
+      padding: 4px 8px; border-radius: 8px;
+      transition: color .15s, background .15s;
+    }
+    .chat-close:hover { color: var(--ink); background: #1e3d35; }
+
+    /* messages */
+    #messages {
+      flex: 1; overflow-y: auto; overscroll-behavior: contain;
+      display: flex; flex-direction: column; gap: 7px;
+      padding: 12px 14px 8px;
+      scrollbar-width: thin; scrollbar-color: #397262 transparent;
+    }
+    #messages::-webkit-scrollbar { width: 4px; }
+    #messages::-webkit-scrollbar-thumb { background: #397262; border-radius: 4px; }
+    .turn { display: flex; gap: 8px; align-items: flex-end; align-self: flex-start; max-width: 90%; }
+    .turn.user-turn { align-self: flex-end; flex-direction: row-reverse; }
+    .avatar {
+      flex: 0 0 26px; height: 26px; border-radius: 50%;
+      display: grid; place-items: center;
+      font-size: 11px; font-weight: 700;
+      background: #143b32; color: var(--green); border: 1px solid #397262;
+    }
+    .user-turn .avatar { background: #18394c; color: var(--blue); }
+    .msg {
+      margin: 0; padding: 10px 14px; line-height: 1.55;
+      overflow-wrap: anywhere; white-space: pre-wrap; font-size: 14px;
+      border: 1px solid #27483e;
+    }
+    .msg.user { background: #21513f; border-radius: 16px 16px 3px 16px; border-color: #2e6a52; }
+    .msg.bot  { background: #0f2a28; border-left: 3px solid var(--blue); border-radius: 3px 16px 16px 16px; }
+    .btimer { font-size: 10px; color: var(--muted); margin-left: 8px; opacity: .75; white-space: nowrap; }
+    .btimer.instant { color: var(--green); opacity: 1; }
+
+    /* composer */
+    .chat-composer { flex-shrink: 0; padding: 10px 14px 14px; border-top: 1px solid #1e3d35; }
+    #chat {
+      display: flex; border: 1px solid #397262; border-radius: 24px;
+      overflow: hidden; background: #08110f;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    #chat:focus-within { border-color: var(--green); box-shadow: 0 0 0 2px #7dffb218; }
+    #mode {
+      background: transparent; border: 0; border-right: 1px solid #397262;
+      color: var(--muted); font: 11px system-ui, sans-serif;
+      padding: 0 10px; cursor: pointer; outline: none; flex-shrink: 0;
+    }
+    #question {
+      flex: 1; min-width: 0; background: transparent; border: 0;
+      color: var(--ink); padding: 11px 14px;
+      font: 14px system-ui, sans-serif; outline: none;
+    }
+    #chat button[type=submit] {
+      background: var(--green); color: #062016; border: 0;
+      padding: 0 18px; font-weight: 700; cursor: pointer;
+      font-size: 16px; flex-shrink: 0; transition: background .15s;
+    }
+    #chat button[type=submit]:hover { background: #a0ffcc; }
+    #status { color: var(--muted); font-size: 10px; margin-top: 5px; text-align: right; }
+
+    /* ── DAG accumulator badge ───────────────────────────── */
+    .dag-badge {
+      display: none; align-items: center; gap: 5px;
+      font-size: 10px; color: var(--muted);
+      border: 1px solid #2a5a4a; border-radius: 8px;
+      padding: 3px 8px; white-space: nowrap; flex-shrink: 0;
+    }
+    .dag-badge.active { display: flex; }
+    .dag-badge.disclosing { border-color: var(--green); color: var(--green); }
+    .dag-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--muted); animation: dag-pulse 1.2s ease-in-out infinite;
+    }
+    .dag-badge.disclosing .dag-dot { background: var(--green); }
+    @keyframes dag-pulse { 0%,100% { opacity:1; } 50% { opacity:.3; } }
+
+    /* ── focus ring ──────────────────────────────────────── */
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+    /* ── model connection phase animation ───────────────── */
+    @keyframes conn-wave  { 0%,100%{opacity:.25;stroke-width:2} 50%{opacity:1;stroke-width:3.5} }
+    @keyframes conn-node  { 0%,100%{opacity:.4;r:11} 50%{opacity:1;r:16} }
+    @keyframes conn-sweep {
+      0%   { background: radial-gradient(circle at 20% 50%, #7dffb20d 0%, transparent 60%); }
+      33%  { background: radial-gradient(circle at 50% 20%, #38bdf80d 0%, transparent 60%); }
+      66%  { background: radial-gradient(circle at 80% 70%, #7dffb20d 0%, transparent 60%); }
+      100% { background: radial-gradient(circle at 20% 50%, #7dffb20d 0%, transparent 60%); }
+    }
+    .lattice.connecting { animation: conn-sweep 2s linear infinite; }
+    .lattice.connecting .node  { animation: conn-node  1s ease-in-out infinite; }
+    .lattice.connecting .edge  { animation: conn-wave  1.3s ease-in-out infinite; stroke: #38bdf8; }
+    .lattice.connecting .wave  { stroke: #7dffb2; stroke-width: 3; opacity: .9; }
+    /* received flash on connection close */
+    @keyframes received { 0%,100%{opacity:1} 20%{opacity:0} 80%{opacity:.7} }
+    .lattice.received { animation: received .4s ease-out forwards; }
+    /* connection beacon — shows in topbar */
+    .conn-beacon {
+      display: none; align-items: center; gap: 6px;
+      font-size: 11px; color: var(--blue);
+      padding: 3px 10px; border-radius: 20px;
+      border: 1px solid #38bdf844; background: #38bdf808;
+    }
+    .conn-beacon.active { display: flex; }
+    .conn-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--blue);
+      animation: dag-pulse .7s ease-in-out infinite;
+    }
+
+    /* ── page-reveal — slides up behind chat ─────────────── */
+    .page-reveal {
+      position: fixed; inset: 0; z-index: 25;
+      background: #060d0b;
+      transform: translateY(100%);
+      transition: transform .55s cubic-bezier(.22,.61,.36,1);
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .page-reveal.visible { transform: translateY(0); }
+    .page-reveal-head {
+      padding: 60px 32px 20px;  /* clears topbar */
+      border-bottom: 1px solid #1e3d35; flex-shrink: 0;
+      display: flex; align-items: baseline; gap: 12px;
+    }
+    .page-reveal-title {
+      font-size: 22px; font-weight: 700; color: var(--green); letter-spacing: -.02em;
+    }
+    .page-reveal-hint {
+      font-size: 11px; color: var(--muted);
+    }
+    .page-reveal-body {
+      flex: 1; overflow-y: auto; padding: 24px 32px;
+      scrollbar-width: thin; scrollbar-color: #397262 transparent;
+    }
+    .page-dismiss {
+      position: absolute; top: 14px; right: 14px;
+      background: none; border: 1px solid #2a5a4a; border-radius: 8px;
+      color: var(--muted); font-size: 12px; padding: 4px 10px; cursor: pointer;
+      transition: color .15s, background .15s;
+    }
+    .page-dismiss:hover { color: var(--ink); background: #1e3d35; }
+    /* keyword prompt — shown in composer when a page has a trigger */
+    .page-prompt {
+      font-size: 11px; color: var(--muted); padding: 6px 14px 0;
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .page-prompt kbd {
+      display: inline-block; padding: 2px 7px;
+      border: 1px solid #397262; border-radius: 5px;
+      color: var(--green); font: 11px monospace; cursor: pointer;
+      transition: background .15s;
+    }
+    .page-prompt kbd:hover { background: #0f2a24; }
+
+    /* ── contextual option chips ─────────────────────────── */
+    .chat-options {
+      display: flex; gap: 6px; flex-wrap: wrap;
+      padding: 8px 14px 4px;
+    }
+    .chat-option-btn {
+      background: none; border: 1px solid #2a5a4a; border-radius: 20px;
+      color: var(--green); font-size: 12px; padding: 5px 14px; cursor: pointer;
+      transition: background .15s, border-color .15s;
+    }
+    .chat-option-btn:hover { background: #0f2a24; border-color: var(--green); }
+
+    /* ── reduced motion ──────────────────────────────────── */
+    @media (prefers-reduced-motion: reduce) {
+      .wave, .node.well-high { animation: none; }
+      .content-overlay, .chat-sheet, .page-reveal { transition: none; }
+      .lattice.connecting, .lattice.connecting .node,
+      .lattice.connecting .edge, .lattice.connecting .wave { animation: none; }
+    }
+
+    /* ── mobile ──────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      .topbar-title { display: none; }
+      .chat-fab { bottom: 16px; right: 16px; padding: 10px 16px 10px 14px; font-size: 13px; }
+      .chat-sheet { width: 100vw; height: 100vh; border-radius: 0; }
+      .chat-sidebar { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── topbar ──────────────────────────────────────── -->
+<header class="topbar">
+  <div class="mark">K</div>
+  <span class="topbar-title">KUHUL</span>
+  <div class="conn-beacon" id="conn-beacon">
+    <span class="conn-dot"></span>
+    <span id="conn-label">connecting</span>
+  </div>
+  <span id="account-status"></span>
+  <button id="toggle-chroma" class="topbar-btn" title="Toggle green-screen canvas layer">&#x1F7E2;</button>
+  <button id="enable-notifications" class="topbar-btn" title="Enable notifications">&#x1F514;</button>
+</header>
+
+<!-- ── full-screen lattice ──────────────────────────── -->
+<div class="lattice" id="phase-home">
+
+  <!-- Layer 0: green-screen background — ChromaKeyOp alpha row -0.5 -1 0.5 0 1
+       SVG filter defined below; this element is behind the lattice SVG in DOM order. -->
+  <video id="chroma-bg" class="chroma-bg-layer"
+         autoplay muted playsinline loop
+         aria-label="Green-screen background feed" aria-hidden="true">
+  </video>
+
+  <svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid meet"
+       role="img" aria-label="Kuhul SH wave lattice — JsonML phase routing diagram">
+    <defs>
+      <!-- Chroma-key filter — green screen, matches svg3d-registry.gml node id=100.
+           Applied to #chroma-bg via CSS filter: url(#chroma-green). -->
+      <filter id="chroma-green" color-interpolation-filters="sRGB"
+              x="0" y="0" width="100%" height="100%">
+        <feColorMatrix type="matrix"
+          values="1    0    0    0    0
+                  0    1    0    0    0
+                  0    0    1    0    0
+                  -0.5 -1   0.5  0    1"/>
+      </filter>
+      <filter id="glow">
+        <feGaussianBlur stdDeviation="5" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="glow-strong">
+        <feGaussianBlur stdDeviation="9" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <!-- semantic-proj: feColorMatrix updated live by renderVectorBind()
+           composition-order: amplitude_scale → delta_compute → channel_map → key_out → feColorMatrix
+           Identity shown as default; renderVectorBind() writes semantic RGBA values. -->
+      <filter id="semantic-proj" color-interpolation-filters="sRGB"
+              x="0" y="0" width="100%" height="100%">
+        <feColorMatrix type="matrix"
+          values="1 0 0 0 0
+                  0 1 0 0 0
+                  0 0 1 0 0
+                  0 0 0 0.3 0"/>
+      </filter>
+    </defs>
+    <path class="edge" d="M170 130L300 225L430 130Z"/>
+    <path class="wave" d="M170 130L300 225L430 130"/>
+    <g text-anchor="middle">
+      <circle class="node hot" id="sv-pop" cx="170" cy="130" r="38"/>
+      <circle class="node" id="sv-yax" cx="300" cy="225" r="38"/>
+      <circle class="node" id="sv-sek" cx="430" cy="130" r="38"/>
+      <text x="170" y="136">@Pop</text>
+      <text x="300" y="231">@Yax</text>
+      <text x="430" y="136">@Sek</text>
+    </g>
+    <text x="28" y="30" fill="#7dffb2" font-size="11">JSONML PHASE ROUTING &middot; ILLUSTRATIVE</text>
+    <!-- Vector-bind semantic overlay — branch paths + delta ring.
+         Branch[0-1]: BASEBALL-µ sv-yax→{sv-pop,sv-sek}; Branch[2-3]: JOKE-µ sv-sek→{sv-pop,sv-yax}
+         Driven by renderVectorBind(). No filter here — elements styled directly by renderBranches/renderNodeHighlights.
+         #semantic-proj is declared and updated but targets the video layer when connected. -->
+    <g id="semantic-overlay" pointer-events="none">
+      <path id="vb-branch-0" class="vb-branch" d="M300,225 L170,130"/>
+      <path id="vb-branch-1" class="vb-branch" d="M300,225 L430,130"/>
+      <path id="vb-branch-2" class="vb-branch" d="M430,130 L170,130"/>
+      <path id="vb-branch-3" class="vb-branch" d="M430,130 L300,225"/>
+      <circle id="vb-delta-ring" r="38" fill="none" stroke="#7dffb2" stroke-width="2" opacity="0"/>
+    </g>
+  </svg>
+  <div id="well-strip" aria-label="Active attention wells"></div>
+  <div id="video">
+    <button class="close-video" id="closeVideo">Close</button>
+    <iframe id="rickVideo" title="Kuhul video render"
+      referrerpolicy="strict-origin-when-cross-origin"
+      allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+    <div class="video-fallback">Inline playback may be blocked.
+      <a href="https://www.youtube.com/watch?v=2kRF8zyy25U" target="_blank" rel="noopener">Watch on YouTube</a>
+    </div>
+  </div>
+</div>
+
+<!-- ── content overlay (profile / notes / connections) ─ -->
+<div class="content-overlay" id="phase-content">
+  <div class="surface-wrap">
+    <section class="surface" id="surface" hidden aria-live="polite"></section>
+  </div>
+</div>
+
+<!-- ── chat modal ───────────────────────────────────── -->
+<div class="chat-modal" id="chat-modal" role="dialog" aria-modal="true" aria-label="Chat with Kuhul">
+  <div class="chat-sheet">
+    <div class="chat-sheet-head">
+      <span class="chat-brand">
+        <span class="kavatar">K</span> Kuhul
+      </span>
+      <nav class="phase-nav" aria-label="Workspace phases">
+        <button class="pnav-btn active" data-phase="home">Home</button>
+        <button class="pnav-btn" data-phase="profile">Space</button>
+        <button class="pnav-btn" data-phase="notes">Notes</button>
+        <button class="pnav-btn" data-phase="connections">Connect</button>
+      </nav>
+      <div class="dag-badge" id="dag-badge" aria-live="polite">
+        <span class="dag-dot"></span>
+        <span id="dag-badge-text">accumulating</span>
+      </div>
+      <button class="chat-close" id="chat-close" aria-label="Close chat">&#x2715;</button>
+    </div>
+    <div class="chat-layout">
+      <div class="chat-sidebar" id="chat-sidebar">
+        <!-- static user profile card — populated from /auth/me -->
+        <div class="user-profile-card" id="user-profile-card">
+          <div class="upc-avatar-row">
+            <div class="upc-avatar" id="upc-avatar"><span id="upc-initials">?</span></div>
+            <div class="upc-info">
+              <div class="upc-name" id="upc-name">Guest</div>
+              <div class="upc-email" id="upc-email">not signed in</div>
+            </div>
+          </div>
+          <div class="upc-session" id="upc-session"></div>
+          <div class="upc-actions">
+            <button class="upc-btn" id="replay-history" hidden>Replay</button>
+            <button class="upc-btn" id="logout" hidden>Sign out</button>
+            <div id="google-login" class="upc-signin">
+              <div id="g_id_onload"
+                data-client_id="1087870215155-n9umtm2imb5evtbi7o6m997ivtqkncco.apps.googleusercontent.com"
+                data-auto_select="true"
+                data-login_uri="https://chat.kuhul.dev/auth/google/callback">
+              </div>
+              <div class="g_id_signin" data-type="standard" data-size="small" data-theme="outline" data-shape="pill"></div>
+            </div>
+          </div>
+        </div>
+        <div class="sidebar-head">History</div>
+        <button class="sidebar-new" id="sidebar-new">+ New chat</button>
+        <div class="sidebar-list" id="sidebar-list"></div>
+      </div>
+      <div class="chat-main">
+        <div id="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+        <div class="chat-composer">
+          <div id="page-prompt" class="page-prompt" hidden></div>
+          <form id="chat">
+            <select id="mode" aria-label="Chat mode">
+              <option value="agent">Kuhul Agent</option>
+              <option value="model">Model Assist</option>
+            </select>
+            <input id="question" aria-label="Message Kuhul" autocomplete="off" placeholder="Ask Kuhul&#x2026;">
+            <button type="submit">&#x2191;</button>
+          </form>
+          <div id="status" role="status">Kuhul Agent &middot; local corpus</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── chat FAB ─────────────────────────────────────── -->
+<button class="chat-fab" id="chat-fab" aria-label="Open chat" aria-expanded="false">
+  <span class="fab-ico">&#x2709;&#xFE0E;</span>
+  <span>Chat</span>
+</button>
+
+<script>
+  // ── DOM refs ──────────────────────────────────────────
+  const messages     = document.getElementById('messages');
+  const input        = document.getElementById('question');
+  const status       = document.getElementById('status');
+  const video        = document.getElementById('video');
+  const chatModal    = document.getElementById('chat-modal');
+  const chatFab      = document.getElementById('chat-fab');
+  const chatClose    = document.getElementById('chat-close');
+  const chromaBg     = document.getElementById('chroma-bg');
+  const toggleChroma = document.getElementById('toggle-chroma');
+
+  // ── Green-screen canvas toggle ────────────────────────
+  // Activates the ChromaKeyOp background layer (green_screen node id=100 in
+  // svg3d-registry.gml). On first activation, requests webcam via getUserMedia.
+  // Falls back to no-op if webcam is unavailable — the filter layer is still
+  // visible and can be fed any video src manually.
+  let chromaActive = false, chromaStream = null;
+
+  toggleChroma.addEventListener('click', async () => {
+    chromaActive = !chromaActive;
+    chromaBg.classList.toggle('active', chromaActive);
+    toggleChroma.style.borderColor = chromaActive ? 'var(--green)' : '';
+    toggleChroma.style.color       = chromaActive ? 'var(--green)' : '';
+
+    if (chromaActive && !chromaStream) {
+      try {
+        chromaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        chromaBg.srcObject = chromaStream;
+      } catch {
+        // Webcam unavailable — layer is active but empty; assign a src externally if needed
+      }
+    } else if (!chromaActive && chromaStream) {
+      chromaStream.getTracks().forEach(t => t.stop());
+      chromaStream = null;
+      chromaBg.srcObject = null;
+    }
+  });
+
+  // ── Session ID — must be set before replaySession() / populateSidebar() ─
+  let replaySessionId = '';
+  try {
+    replaySessionId = localStorage.getItem('kuhul.model-session') || crypto.randomUUID();
+    localStorage.setItem('kuhul.model-session', replaySessionId);
+  } catch { replaySessionId = crypto.randomUUID(); }
+
+  // ── Chat modal open / close ───────────────────────────
+  function openChat() {
+    chatModal.classList.add('open');
+    chatFab.classList.add('hidden-fab');
+    chatFab.setAttribute('aria-expanded', 'true');
+    input.focus();
+  }
+  function closeChat() {
+    chatModal.classList.remove('open');
+    chatFab.classList.remove('hidden-fab');
+    chatFab.setAttribute('aria-expanded', 'false');
+  }
+  chatFab.addEventListener('click', openChat);
+  chatClose.addEventListener('click', closeChat);
+  chatModal.addEventListener('click', e => { if (e.target === chatModal) closeChat(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeChat(); });
+
+  // ── Phase navigation ──────────────────────────────────
+  const contentPhases = ['profile', 'notes', 'connections'];
+  let currentPhase = 'home';
+
+  function showPhase(name) {
+    document.querySelectorAll('.pnav-btn[data-phase]').forEach(btn =>
+      btn.classList.toggle('active', btn.dataset.phase === name));
+    if (name === 'home') {
+      document.getElementById('phase-content').classList.remove('active');
+      currentPhase = 'home';
+    } else {
+      document.getElementById('phase-content').classList.add('active');
+      currentPhase = name;
+      showPanel(name);
+    }
+  }
+
+  document.querySelectorAll('.pnav-btn[data-phase]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const phase = btn.dataset.phase;
+      if (contentPhases.includes(phase)) {
+        showPhase(phase);
+        add('bot', 'Opened ' + phase + ' in your workspace.');
+      } else {
+        showPhase('home');
+      }
+    });
+  });
+
+  // ── Rick Roll ─────────────────────────────────────────
+  let player = null, playerReady = false, playbackRequested = false, apiLoading = false;
+  const fallback = document.querySelector('.video-fallback');
+
+  function createPlayer() {
+    if (player || !playbackRequested) return;
+    const mount = document.createElement('div'); mount.id = 'rickVideo';
+    document.getElementById('rickVideo').replaceWith(mount);
+    player = new YT.Player('rickVideo', {
+      width: '100%', height: '100%', host: 'https://www.youtube.com',
+      videoId: '2kRF8zyy25U',
+      playerVars: { playsinline: 1, origin: location.origin, rel: 0 },
+      events: {
+        onReady(e)  { playerReady = true; if (playbackRequested) e.target.playVideo(); },
+        onStateChange(e) {
+          if (!playbackRequested) return;
+          if (e.data === YT.PlayerState.PLAYING) { fallback.hidden = true; status.textContent = 'Video playing'; }
+          else if (e.data === YT.PlayerState.PAUSED) status.textContent = 'Video paused';
+          else if (e.data === YT.PlayerState.ENDED)  status.textContent = 'Video ended';
+        },
+        onError(e) { if (playbackRequested) { fallback.hidden = false; status.textContent = 'YouTube playback error ' + e.data; } },
+        onAutoplayBlocked() { if (playbackRequested) { fallback.hidden = false; status.textContent = 'Press Play in the video player'; } }
+      }
+    });
+  }
+  window.onYouTubeIframeAPIReady = createPlayer;
+
+  function isRickRoll(q) { return /rick\s*-?\s*roll|never gonna give you up|never gonna let you down/i.test(q); }
+  function playRickRoll() {
+    playbackRequested = true; video.classList.add('show'); fallback.hidden = false;
+    status.textContent = 'Loading YouTube player…';
+    if (playerReady) { player.playVideo(); return; }
+    if (window.YT?.Player) { createPlayer(); return; }
+    if (apiLoading) return;
+    apiLoading = true;
+    const tag = document.createElement('script'); tag.src = 'https://www.youtube.com/iframe_api';
+    tag.onerror = () => { apiLoading = false; tag.remove(); status.textContent = 'YouTube player could not load'; };
+    document.head.append(tag);
+  }
+  document.getElementById('closeVideo').addEventListener('click', () => {
+    playbackRequested = false; if (playerReady) player.stopVideo();
+    video.classList.remove('show'); status.textContent = 'Render ready';
+  });
+
+  // ── add() — bubble turns ──────────────────────────────
+  function add(kind, text) {
+    const row = document.createElement('div');
+    row.className = 'turn ' + kind + '-turn';
+    const av = document.createElement('span');
+    av.className = 'avatar';
+    av.textContent = kind === 'user' ? 'You' : 'K';
+    av.setAttribute('aria-label', kind === 'user' ? 'You' : 'Kuhul');
+    const e = document.createElement('div');
+    e.className = 'msg ' + kind;
+    e.textContent = text;
+    row.append(av, e);
+    messages.append(row);
+    messages.scrollTop = messages.scrollHeight;
+  }
+  add('bot', "Hello! I'm Kuhul. What would you like to do? You can ask me to show your profile, open notes, or show connections.");
+  populateSidebar();
+  replaySession();
+
+  // ── showPanel() — fills #surface ──────────────────────
+  function showPanel(name) {
+    const surface = document.getElementById('surface');
+    surface.replaceChildren(); surface.hidden = false;
+    const title = document.createElement('h3');
+    title.textContent = { profile: 'Your browser profile', notes: 'Scratchpad', connections: 'Connect your world' }[name];
+    surface.append(title);
+    const explanation = document.createElement('p');
+    explanation.textContent = name === 'connections'
+      ? 'Inbox, calendars, web search, calls, speech and notifications need connected services. No accounts are connected here yet.'
+      : 'Saved only in this browser. These entries are not yet sent to bot memory.';
+    surface.append(explanation);
+    if (name !== 'connections') {
+      const form = document.createElement('form');
+      const label = document.createElement('label');
+      label.textContent = name === 'profile' ? 'Preferred name' : 'Your note';
+      const field = document.createElement('input');
+      field.type = 'text'; field.maxLength = 2000;
+      const key = 'kuhul.ui.' + name;
+      try { field.value = localStorage.getItem(key) || ''; } catch {}
+      label.append(field);
+      const save = document.createElement('button');
+      save.type = 'submit'; save.textContent = 'Save locally'; save.className = 'save-btn';
+      form.append(label, save);
+      form.onsubmit = ev => {
+        ev.preventDefault();
+        try { localStorage.setItem(key, field.value); add('bot', 'Saved in this browser.'); }
+        catch { add('bot', 'Browser storage is unavailable; your entry was not saved.'); }
+      };
+      surface.append(form);
+    }
+    const close = document.createElement('button');
+    close.textContent = 'Close'; close.className = 'close-panel';
+    close.onclick = () => { surface.hidden = true; showPhase('home'); };
+    surface.append(close);
+  }
+
+  // ── Chat: local navigation intents ───────────────────
+  document.getElementById('chat').addEventListener('submit', e => {
+    const q = input.value.trim();
+    if (q) styleProfile.observe(q, axes.Y); // auto-learn from every user message
+
+    // ── storyboard / camera quick intents ────────────────
+    const camMatch = /^(focus|cut to|pan to|zoom|reel|reset camera|next frame|prev frame)\s*(.*)$/i.exec(q);
+    if (camMatch) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      add('user', q); input.value = '';
+      const verb = camMatch[1].toLowerCase().replace(/ to$/, '').replace(' ', '-');
+      const tgt  = camMatch[2].trim();
+      switch (verb) {
+        case 'focus':         camera.focus(tgt || 'sv-pop'); break;
+        case 'cut':           camera.cut(tgt || 'sv-pop'); break;
+        case 'pan':           camera.pan(tgt || 'sv-pop'); break;
+        case 'zoom':          camera.zoom(parseFloat(tgt) || 2.0); break;
+        case 'reel':          camera.reel(['sv-pop','sv-yax','sv-sek'], parseInt(tgt) || 1200); break;
+        case 'reset-camera':  camera.reset(); break;
+        case 'next-frame':    camera.advance(); break;
+        case 'prev-frame':    camera.back(); break;
+      }
+      status.textContent = '🎥 ' + verb + (tgt ? ' → ' + tgt : '');
+      return;
+    }
+
+    // "show findings" / "reset dag"
+    // ── menu ─────────────────────────────────────────────
+    if (/^menu$/i.test(q)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      add('user', q); input.value = '';
+      showMenu();
+      return;
+    }
+
+    // ── page reveal / close ───────────────────────────────
+    const openMatch = /^open\s+(\w+)$/i.exec(q);
+    if (openMatch) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      add('user', q); input.value = '';
+      const id = openMatch[1].toLowerCase();
+      if (pageRegistry.has(id)) {
+        (window.revealPage || revealPage)(id);
+        updatePagePrompt([]); // clear prompts once opened
+      } else {
+        add('bot', 'No page "' + id + '". Available: ' + [...pageRegistry.keys()].join(', ') + '.');
+      }
+      return;
+    }
+    if (/^close( page)?$/i.test(q)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      add('user', q); input.value = '';
+      closePage();
+      add('bot', 'Page closed.');
+      return;
+    }
+
+    if (/^show my style$/i.test(q)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      add('user', q); input.value = '';
+      const summary = styleProfile.summary(axes.Y);
+      add('bot', summary
+        ? 'Your style (' + (axes.Y || 'general') + '):\n' + summary + '\n\n' + styleProfile.samples.length + ' samples.'
+        : 'Still learning your style — send a few more messages.');
+      return;
+    }
+    if (/^reset style$/i.test(q)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      add('user', q); input.value = '';
+      styleProfile.reset(); add('bot', 'Style profile cleared.');
+      return;
+    }
+
+    if (/^show findings?$/i.test(q)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      add('user', q); input.value = '';
+      if (dag.nodes.length) { dag.disclosed = false; discloseDag(); }
+      else add('bot', 'No findings accumulated yet.');
+      return;
+    }
+    if (/^reset dag$/i.test(q)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      add('user', q); input.value = '';
+      dagReset(); add('bot', 'DAG cleared.');
+      return;
+    }
+
+    const match = /^(?:show|open)(?: my| the)? (profile|notes|connections)$/i.exec(q);
+    if (!match) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    add('user', q); input.value = '';
+    showPhase(match[1]);
+    add('bot', 'Opened ' + match[1] + ' in your workspace.');
+  });
+
+  // ── Chat: LLM fetch ───────────────────────────────────
+  const mode = document.getElementById('mode');
+  const modelMessages = [];
+
+  mode.addEventListener('change', () => {
+    status.textContent = mode.value === 'agent'
+      ? 'Kuhul Agent · local corpus'
+      : 'Model Assist · replies saved for replay';
+  });
+
+  document.getElementById('chat').addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = input.value.trim(); if (!q) return;
+    input.value = ''; add('user', q);
+    historyTouch(q);
+    updateAxes(q, currentPhase, null);
+    if (isRickRoll(q)) { add('bot', 'Semantic render matched: rick_roll.'); playRickRoll(); return; }
+    const trackResult = trackRouter.resolve(q);
+    const trackLabel  = trackResult.track !== 'normal' ? ' · ' + trackResult.track : '';
+
+    // Track-based axes.Y override — Sek owns humor-frame collapse; Pop owns advisory pre-route
+    if (trackResult.zone === 'ADMISSIBLE') {
+      if (trackResult.track === 'JOKE-µ') {
+        axes.Y = 'humor-frame';
+        // Pop-phase X axis: semantic trap structure detected; Z dormant until Sek accumulates edges
+        axes.X = 'semantic_trap:' + (trackResult.admission || 'detected');
+      } else if (trackResult.track === 'BASEBALL-µ') {
+        axes.X = 'theoretical_assertion:' + q;
+        axes.Y = 'baseball-theory';
+      } else if (trackResult.track === 'ADVISOR-µ') axes.Y = 'advisory';
+    }
+
+    // Local well application from track routing — bypasses the server fetch when track is active
+    if (trackResult.track !== 'normal') {
+      const trackWt = trackResult.zone === 'ADMISSIBLE' ? 0.85 : trackResult.zone === 'UNRESOLVED' ? 0.5 : 0.2;
+      applyWells([{ id: trackResult.track, weight: trackWt, category: trackResult.admission || 'pending' }]);
+
+      // Joke gravity well — persist to semanticWells so it survives refreshWells() merges.
+      // Depth scales with Sek accumulation: each evidence node deepens the attractor basin.
+      if (trackResult.track === 'JOKE-µ' && trackResult.zone === 'ADMISSIBLE') {
+        const evidenceCount = dag.nodes.filter(n => n.type === 'evidence').length;
+        const wellDepth = Math.min(0.9, 0.3 + evidenceCount * 0.08);
+        semanticWells.set('JOKE-µ', { id: 'JOKE-µ', node_id: 'sv-sek', depth: wellDepth, category: 'humor',
+          analogyFrame: 'incongruity-resolution', capturedAxes: { ...axes } });
+        currentAnalogy = 'incongruity-resolution';
+        // OP_GRAVITATE: joke structure detection is itself the first attractor node.
+        // Z axis dormant here (Pop phase); activates at Sek when dag.edges accumulate.
+        dagAddNode('joke.structure:' + trackResult.admission, wellDepth, 'evidence', 'observed');
+        renderVectorBind('JOKE-µ', dag);
+      }
+
+      if (trackResult.track === 'BASEBALL-µ' && trackResult.zone === 'ADMISSIBLE') {
+        const depth = trackRouter.baseballDepth(dag.nodes);
+        semanticWells.set('BASEBALL-µ', {
+          id: 'BASEBALL-µ', node_id: 'sv-yax', depth, category: 'baseball-theory',
+          analogyFrame: 'comparative-evidence', capturedAxes: { ...axes }
+        });
+        currentAnalogy = 'comparative-evidence';
+        dagAddNode('baseball.claim:' + q, depth, 'claim', 'unverified');
+        renderVectorBind('BASEBALL-µ', dag);
+        applyWells([...semanticWells.values()]);
+      }
+
+      // Evaluate route_selection fold gates — provides per-atom gate trace for session ledger
+      const gateCtx = { ...trackResult.signals, zone: trackResult.zone, track: trackResult.track };
+      const gateTrace = {
+        'joke.semantic.boundary':   trackRouter.evaluateGate('candidate_present', gateCtx),
+        'joke.ambiguity.admission': trackRouter.evaluateGate('setup_pattern AND dual_frame_candidate', gateCtx),
+        'implicit_humor_path':      trackRouter.evaluateGate('dual_frame_candidate AND hypothetical_context', gateCtx),
+        'retroactive_reframe':      trackRouter.evaluateGate('punchline_candidate', gateCtx),
+      };
+
+      recordSession('track', {
+        track: trackResult.track, zone: trackResult.zone, admission: trackResult.admission,
+        signals: trackResult.signals, dim: trackResult.dim,
+        gate_trace: gateTrace,
+        axes: { X: axes.X, Y: axes.Y, Z: axes.Z },
+      });
+    }
+
+    status.textContent = mode.value === 'agent' ? 'Kuhul is working…' : 'Model is assisting…';
+    showConnecting((mode.value === 'agent' ? 'Kuhul Agent' : 'Model Assist') + trackLabel);
+    const t0 = performance.now();
+    try {
+      let data;
+      if (mode.value === 'model') {
+        if (modelMessages.length === 0 && window.kuhulHistory) {
+          const saved = await window.kuhulHistory.events();
+          const last = saved[saved.length - 1];
+          const prior = last?.role === 'user' && last.text === q ? saved.slice(0, -1) : saved;
+          modelMessages.push(...prior.map(ev => ({ role: ev.role === 'user' ? 'user' : 'assistant', content: ev.text })));
+        }
+        const ctx = trackRouter.systemContext(trackResult);
+        if (ctx) modelMessages.push({ role: 'system', content: ctx });
+        modelMessages.push({ role: 'user', content: q });
+        const r = await fetch('http://127.0.0.1:8789/api/chat', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ agent_id: 'qa', messages: modelMessages, session_id: replaySessionId })
+        });
+        if (!r.ok) throw Error('MCP model HTTP ' + r.status);
+        data = await r.json();
+        if (data.success === false) throw Error(data.error || 'Model route unavailable');
+        modelMessages.push({ role: 'assistant', content: data.content });
+        status.textContent = 'Model Assist · reply recorded · ' + (data.session_id || replaySessionId);
+      } else {
+        const r = await fetch('http://127.0.0.1:8789/api/bot/chat', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ question: q, top_k: 5, scene: 'kuhul_bot', session_id: replaySessionId })
+        });
+        if (!r.ok) throw Error('MCP bot HTTP ' + r.status);
+        data = await r.json();
+        status.textContent = data.retrieval
+          ? 'Kuhul Agent · ' + data.retrieval.backend + ' vector retrieval'
+          : 'Kuhul Agent · local bot reply';
+      }
+      hideConnecting();
+      if (data.topic_field) {
+        const field = data.topic_field;
+        axes.Y = field.topic;
+        axes.Z = (field.claims || []).slice(0, -1).join('\n');
+        semanticWells.delete(field.well_id); // refresh recency for bounded topic fields
+        semanticWells.set(field.well_id, {
+          id: field.well_id, node_id: 'sv-yax', depth: field.depth,
+          category: field.topic, field_id: field.field_id, tile_ids: field.tile_ids || [],
+          capturedAxes: { ...axes }
+        });
+        const topics = [...semanticWells.values()].filter(w => w.field_id);
+        for (const old of topics.slice(0, Math.max(0, topics.length - 16))) semanticWells.delete(old.id);
+        applyWells([...semanticWells.values()]);
+        recordSession('topic-field', field);
+      }
+      const reply = data.content || data.error || data;
+      routeResponse(reply, data.weight);
+      suggestPages(typeof reply === 'string' ? reply + ' ' + q : q);
+
+      // thin-response auto-trigger: if agent returned uncertain/thin text, research it
+      if (mode.value === 'agent' && typeof reply === 'string' && (
+        reply.length < 80 ||
+        /don't know|not sure|no information|no match|unable to|sorry,? (i|but)/i.test(reply)
+      )) {
+        add('bot', '🔍 Let me research that…');
+        researchBot(q);
+      }
+
+      const elapsedMs = Math.round(performance.now() - t0);
+      const lastMsg = messages.lastElementChild?.querySelector('.msg');
+      if (lastMsg) {
+        const tsp = document.createElement('span');
+        tsp.className = 'btimer' + (elapsedMs < 100 ? ' instant' : '');
+        tsp.textContent = '⚡ ' + elapsedMs + 'ms';
+        lastMsg.appendChild(tsp);
+      }
+      if (mode.value === 'agent') refreshWells();
+    } catch (err) { hideConnecting(); add('bot', err.message); status.textContent = 'MCP unavailable'; }
+  });
+
+  // ── XYZ semantic axes ─────────────────────────────────
+  // X = incoming intent (pattern)       — AIML <input/>
+  // Y = active semantic domain (topic)  — AIML <topic/>  NOT a UI phase alias
+  // Z = accumulated context             — AIML <that/> extended: DAG edge relationships,
+  //                                       not just the previous single response
+  const axes = { X: '', Y: '', Z: '' };
+
+  // infer semantic domain from text — Y is about WHAT is being discussed, not WHERE
+  const DOMAIN_HINTS = [
+    [/joke|humor|funny|pun|pirate|argh|matey|bigot|comedy|limp.*pirate|punchline/i, 'humor-frame'],
+    [/is\s+it\s+(wrong|bad|racist|sexist|ableist|offensive)|am\s+i\s+(a\s+bad|bigot)|should\s+i\s+feel|ethical|moral/i, 'advisory'],
+    [/phase|routing|pop|yax|sek/i,       'phase-routing'],
+    [/wave|lattice|band|harmonic|sh\b/i, 'wave-lattice'],
+    [/grammar|pattern|aiml|category/i,   'grammar-matching'],
+    [/dag|node|edge|graph|traversal/i,   'dag-topology'],
+    [/attention|well|decay|prune/i,      'attention-dynamics'],
+    [/embed|vector|cosine|semantic/i,    'semantic-embedding'],
+    [/model|gemma|infer|generate/i,      'model-inference'],
+    [/phase\s*(transition|change|move)/i,'phase-transition'],
+  ];
+  function inferDomain(text) {
+    for (const [re, domain] of DOMAIN_HINTS) if (re.test(text)) return domain;
+    return axes.Y || 'general';
+  }
+
+  function updateAxes(x, _, z) {
+    // X: incoming intent pattern
+    if (x != null) { axes.X = x; axes.Y = inferDomain(x); }
+    // Z: accumulated DAG edge context (not just last response string)
+    // Build Z from the DAG's edge path: n0→n1→n2 represents the conversational trajectory
+    axes.Z = dag.edges.length
+      ? dag.edges.map(e => e.from + '→' + e.to).join(', ')
+      : (z ?? axes.Z);
+  }
+
+  // ── Chat DAG accumulator ──────────────────────────────
+  const dagBadge     = document.getElementById('dag-badge');
+  const dagBadgeTxt  = document.getElementById('dag-badge-text');
+
+  // Semantic wells injected by well-bind tags — persists across refreshWells() calls.
+  // Merged with server wells (api/attention/wells) before every applyWells() call.
+  // Mirrors the physics model: each entry is a captured attractor state (OP_GRAVITATE).
+  const semanticWells = new Map(); // id → { id, node_id, depth, category }
+
+  const dag = {
+    nodes: [],       // { id, value, weight, axes }
+    edges: [],       // { from, to, weight }
+    phase: 'notes',  // disclosure target
+    threshold: 0.72,
+    disclosed: false,
+    _lastCfpc: null  // last CFPC question from Gemma3 — restored on replay so bot doesn't repeat
+  };
+
+  function dagSetBadge(text, cls) {
+    dagBadgeTxt.textContent = text;
+    dagBadge.classList.toggle('active', !!text);
+    dagBadge.classList.toggle('disclosing', cls === 'disclosing');
+  }
+
+  function dagReset() {
+    dag.nodes = []; dag.edges = []; dag.disclosed = false; dag.phase = 'notes';
+    currentAnalogy = null;
+    dagSetBadge('', '');
+  }
+
+  // type: 'claim' | 'evidence' | 'anchor'  (chat-dag.gml NodeType)
+  // status: 'unverified' | 'observed' | 'disclosed'
+  function dagAddNode(value, weight = 0.5, type = 'claim', status = 'unverified') {
+    if (dag.disclosed) dagReset();
+    const id = 'n' + dag.nodes.length;
+    dag.nodes.push({ id, type, status, value, weight, axes: { ...axes } });
+    if (dag.nodes.length > 1) {
+      const prev = dag.nodes[dag.nodes.length - 2];
+      dag.edges.push({ from: prev.id, to: id, relation: 'supports', weight });
+    }
+    dagSetBadge(dag.nodes.length + ' finding' + (dag.nodes.length > 1 ? 's' : ''), '');
+    // anchor nodes are admitted ground states — skip threshold gate
+    if (type === 'anchor') { discloseDag(); return; }
+    evaluateDagGate();
+  }
+
+  // embed cache — keyed by text prefix; populated on compute, restored on session replay
+  const dagEmbedCache = new Map();
+
+  async function embedText(text) {
+    const key = text.slice(0, 80);
+    if (dagEmbedCache.has(key)) return dagEmbedCache.get(key); // replay: skip Ollama
+    const r = await fetch('http://127.0.0.1:11434/api/embeddings', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'embeddinggemma:latest', prompt: 'Document: ' + text })
+    });
+    const d = await r.json();
+    const vec = d.embedding ?? null;
+    if (vec) dagEmbedCache.set(key, vec);
+    return vec;
+  }
+
+  function cosineSim(a, b) {
+    let dot = 0, na = 0, nb = 0;
+    for (let i = 0; i < a.length; i++) { dot += a[i]*b[i]; na += a[i]*a[i]; nb += b[i]*b[i]; }
+    return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-9);
+  }
+
+  async function evaluateDagGate() {
+    if (!dag.nodes.length || dag.disclosed) return;
+    // require at least 2 nodes before any gate check — single finding never discloses alone
+    if (dag.nodes.length < 2) { askCfpc(0); return; }
+
+    let confidence = 0;
+    try {
+      // @embed: use embeddinggemma2 to measure semantic coverage
+      // high mean pairwise similarity = nodes cover the same concept well = sufficient
+      // low similarity = gaps remain = need more evidence
+      const vecs = await Promise.all(dag.nodes.map(n => embedText(n.value)));
+      const valid = vecs.filter(Boolean);
+      if (valid.length >= 2) {
+        let simSum = 0, pairs = 0;
+        for (let i = 0; i < valid.length; i++)
+          for (let j = i+1; j < valid.length; j++)
+            { simSum += cosineSim(valid[i], valid[j]); pairs++; }
+        const meanSim = simSum / pairs;
+        const countFactor = Math.min(dag.nodes.length / 4, 1);
+        confidence = meanSim * 0.6 + countFactor * 0.4;
+        // record <embed> vectors — bot replays these without re-calling Ollama
+        recordSession('embed', { op: '<embed>', model: 'embeddinggemma:latest',
+          nodes: dag.nodes.map((n, i) => ({
+            id: n.id, text: n.value.slice(0, 80),
+            vec: vecs[i] ? vecs[i].slice(0, 8) : null  // first 8 dims as receipt
+          })),
+          meanSim: +meanSim.toFixed(4), confidence: +confidence.toFixed(4) });
+      } else {
+        throw new Error('embed unavailable');
+      }
+    } catch {
+      // fallback: node count × mean weight (no @embed available)
+      const mean = dag.nodes.reduce((s, n) => s + n.weight, 0) / dag.nodes.length;
+      confidence = Math.min(dag.nodes.length / 5, 1) * mean;
+    }
+
+    // record gate evaluation to session ledger
+    recordSession('gate', { confidence, threshold: dag.threshold,
+      result: confidence >= dag.threshold ? 'disclose' : 'cfpc',
+      axes: { ...axes }, nodeCount: dag.nodes.length });
+
+    if (confidence >= dag.threshold) {
+      discloseDag();
+    } else {
+      askCfpc(confidence);
+    }
+  }
+
+  async function askCfpc(confidence) {
+    // replay: bot already asked this question last session — don't repeat on first probe
+    if (dag._lastCfpc && dag.nodes.length <= 2) {
+      add('bot', dag._lastCfpc);
+      dag._lastCfpc = null; // consume — only suppress once
+      return;
+    }
+    const summary = dag.nodes.map(n => n.value).join('; ');
+
+    // try @embed gap detection first — find the most semantically isolated node
+    // that tells Gemma3 (or us) what concept is least covered
+    let gapHint = '';
+    try {
+      const vecs = await Promise.all(dag.nodes.map(n => embedText(n.value)));
+      const valid = vecs.filter(Boolean);
+      if (valid.length >= 2) {
+        // node with lowest mean similarity to others = semantic gap
+        let minSim = 1, gapIdx = 0;
+        valid.forEach((v, i) => {
+          const others = valid.filter((_, j) => j !== i);
+          const avg = others.reduce((s, o) => s + cosineSim(v, o), 0) / others.length;
+          if (avg < minSim) { minSim = avg; gapIdx = i; }
+        });
+        gapHint = ' The least-connected concept is: "' + dag.nodes[gapIdx].value.slice(0, 80) + '".';
+      }
+    } catch {}
+
+    // @model: ask Gemma3 with gap context
+    try {
+      const r = await fetch('http://127.0.0.1:17882/api/chat', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{
+            role: 'user',
+            content: 'Accumulated findings: ' + summary +
+              '. Confidence: ' + (confidence * 100).toFixed(0) + '%.' + gapHint +
+              ' Generate one short clarifying question to resolve the semantic gap.'
+          }],
+          stream: false
+        })
+      });
+      const d = await r.json();
+      const q = d.message?.content
+             || d.choices?.[0]?.message?.content
+             || d.content
+             || d.response;
+      if (q) {
+        dag._lastCfpc = q;
+        add('bot', q);
+        // record <model> output — bot can replay this question on next session
+        recordSession('model', { op: '<model>', model: 'gemma3', port: 17882,
+          prompt: summary + gapHint, output: q,
+          axes: { ...axes } });
+      }
+    } catch {
+      // neither @model nor @embed resolved — minimal probe only on first finding
+      if (dag.nodes.length === 1)
+        add('bot', 'Can you tell me more about what you are looking for?');
+    }
+  }
+
+  function discloseDag() {
+    if (dag.disclosed) return;
+    dag.disclosed = true;
+    dagSetBadge('disclosing…', 'disclosing');
+    const target = dag.phase;
+    // build disclosure surface
+    const surface = document.getElementById('surface');
+    surface.replaceChildren(); surface.hidden = false;
+    const title = document.createElement('h3');
+    title.textContent = 'Disclosed findings';
+    surface.append(title);
+    const meta = document.createElement('p');
+    meta.textContent = dag.nodes.length + ' evidence node' + (dag.nodes.length > 1 ? 's' : '') +
+      ' · axes X=' + (dag.nodes[0]?.axes.X.slice(0, 24) || '—') +
+      ' Y=' + dag.nodes[0]?.axes.Y +
+      ' Z=' + (dag.nodes[0]?.axes.Z.slice(0, 24) || '—');
+    surface.append(meta);
+    dag.nodes.filter(n => n.type !== 'gap').forEach((node, i) => {
+      const p = document.createElement('p');
+      const label = node.type === 'anchor'   ? '[anchor] '
+                  : node.type === 'evidence' ? '[evidence] '
+                  : '[claim] ';
+      p.textContent = (i + 1) + '. ' + label + node.value;
+      p.style.opacity = node.type === 'anchor' ? '1' : '0.85';
+      surface.append(p);
+    });
+    const close = document.createElement('button');
+    close.textContent = 'Close'; close.className = 'close-panel';
+    close.onclick = () => { surface.hidden = true; showPhase('home'); dagReset(); };
+    surface.append(close);
+    showPhase(target);
+    add('bot', 'Findings disclosed to ' + target + '.');
+    recordSession('disclose', { phase: target, nodeCount: dag.nodes.length,
+      nodes: dag.nodes.map(n => ({ id: n.id, value: n.value.slice(0, 80) })),
+      edges: dag.edges, axes: { ...axes } });
+    setTimeout(() => dagSetBadge('', ''), 2000);
+  }
+
+  // ── User style profile ───────────────────────────────────
+  // Observes every user message. Extracts features, embeds asynchronously.
+  // Produces a natural-language style hint injected into Gemma3 polish prompts.
+  // Per-domain: Y-axis samples are weighted 1.2x so technical vs casual tone differ.
+  const styleProfile = {
+    samples: [],   // { feat, vec, domain, ts }
+    _summary: null,
+    _dirty: true,
+
+    observe(text, domain) {
+      const feat = styleProfile._extract(text);
+      const sample = { feat, domain: domain || 'general', ts: Date.now(), vec: null };
+      styleProfile.samples.push(sample);
+      if (styleProfile.samples.length > 50) styleProfile.samples.shift();
+      styleProfile._dirty = true;
+      // embed asynchronously — stored on sample, used for context-rank
+      embedText(text).then(vec => { if (vec) sample.vec = vec; }).catch(() => {});
+    },
+
+    _extract(text) {
+      const words = text.trim().split(/\s+/);
+      const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+      const unique = new Set(words.map(w => w.toLowerCase().replace(/\W/g, ''))).size;
+      const formalHits = (text.match(/\b(therefore|however|furthermore|consequently|indeed|moreover|whilst|hence)\b/gi) || []).length;
+      return {
+        wordCount: words.length,
+        avgWordsPerSentence: words.length / Math.max(sentences.length, 1),
+        hasEndPunct: /[.!?]$/.test(text.trim()),
+        startsWithCap: /^[A-Z]/.test(text.trim()),
+        allLower: text === text.toLowerCase(),
+        avgWordLen: words.reduce((s, w) => s + w.replace(/\W/g, '').length, 0) / words.length,
+        vocabDensity: unique / words.length,
+        formality: formalHits / words.length,
+        exclamations: (text.match(/!/g) || []).length,
+        questions: (text.match(/\?/g) || []).length,
+      };
+    },
+
+    // Build natural-language style hint for Gemma3, weighted by domain
+    summary(domain) {
+      if (!styleProfile._dirty && styleProfile._summary) return styleProfile._summary;
+      const domainSamples = styleProfile.samples.filter(s => s.domain === (domain || 'general'));
+      const pool = domainSamples.length >= 3 ? domainSamples : styleProfile.samples;
+      if (pool.length < 2) return null;
+
+      const avg = key => pool.reduce((s, x) => s + (x.feat[key] ?? 0), 0) / pool.length;
+      const wordCount     = avg('wordCount');
+      const hasEndPunct   = avg('hasEndPunct') > 0.5;
+      const startsWithCap = avg('startsWithCap') > 0.5;
+      const allLower      = avg('allLower') > 0.4;
+      const formality     = avg('formality');
+      const vocabDensity  = avg('vocabDensity');
+      const hasCommas     = pool.filter(s => s.feat.avgWordsPerSentence > 8).length / pool.length > 0.4;
+
+      const tone   = formality > 0.015 ? 'formal'
+                   : allLower           ? 'informal/lowercase'
+                   :                      'direct';
+      const length = wordCount < 8  ? 'very short (under 8 words)'
+                   : wordCount < 20 ? 'concise (8-20 words)'
+                   :                  'detailed (20+ words)';
+
+      const lines = [
+        `Sentence length: ${length}`,
+        `Tone: ${tone}`,
+        hasEndPunct   ? 'Uses end punctuation'       : 'Often omits end punctuation',
+        startsWithCap ? 'Capitalizes sentences'       : 'Often skips capitalization',
+        vocabDensity > 0.7 ? 'Wide vocabulary range' : 'Focused, repetitive vocabulary',
+        hasCommas     ? 'Uses commas for pacing'      : 'Short clauses, minimal commas',
+      ];
+      styleProfile._summary = lines.join('. ');
+      styleProfile._dirty = false;
+      return styleProfile._summary;
+    },
+
+    // Find the stored style sample most similar to current text × domain
+    async findStyleMatch(text, domain) {
+      const vec = await embedText(text).catch(() => null);
+      if (!vec) return null;
+      let best = null, bestScore = 0;
+      for (const s of styleProfile.samples) {
+        if (!s.vec) continue;
+        const boost = s.domain === (domain || 'general') ? 1.2 : 1.0;
+        const score = cosineSim(vec, s.vec) * boost;
+        if (score > bestScore) { bestScore = score; best = s; }
+      }
+      return best && bestScore > 0.5 ? { sample: best, score: bestScore } : null;
+    },
+
+    // Serialise for session record (store up to 20 most recent samples, no vecs)
+    toRecord(domain) {
+      return {
+        samples: styleProfile.samples.slice(-20).map(s => ({ feat: s.feat, domain: s.domain, ts: s.ts })),
+        summary: styleProfile.summary(domain),
+        domain: domain || 'general'
+      };
+    },
+
+    // Restore from replay record
+    fromRecord(payload) {
+      if (!Array.isArray(payload.samples)) return;
+      payload.samples.forEach(s => {
+        styleProfile.samples.push({ feat: s.feat, domain: s.domain, ts: s.ts, vec: null });
+        // re-embed lazily
+        if (s.feat?.wordCount) {
+          // we don't have the original text, so we can't re-embed — that's OK
+          // the features are still usable for the summary
+        }
+      });
+      styleProfile._dirty = true;
+    },
+
+    reset() { styleProfile.samples = []; styleProfile._summary = null; styleProfile._dirty = true; }
+  };
+
+  // ── Track router ──────────────────────────────────────────
+  // Pre-route gate: runs on input before the agent call.
+  // Evaluates humor-frame signals (setup_pattern, dual_frame_candidate,
+  // hypothetical_context, punchline_candidate) and returns the µ-track
+  // selection with strike zone state. Declared contracts:
+  //   joke-bootstrap.json → pre_route_gate, strike_zone
+  //   semantic-boundary.contracts.json → ternary evaluation, region taxonomy
+  const trackRouter = {
+    // Known associative dual-frame words (lexical + associative bridge candidates)
+    _dualFrameWords: /\b(limp|bank|bat|light|ring|pitch|crane|spring|bark|mine|bear|duck|leaves|rock|well|can|bolt|clip|drop|fair|fine|fly|foot|lie|match|mean|miss|nail|park|plant|pool|right|saw|seal|second|shot|sink|slip|sound|tip|track|type|wave)\b/i,
+
+    // Setup pattern: recognized delivery frame openers
+    _setupPattern: /\bif\s+(i|someone|a\s+\w+|you)\b|\bthree\s+\w+\s+walk\s+into\b|\b(guy|person|man|woman|dude|bloke)\s+who\b|\b(say|suppose|imagine|picture\s+this|what\s+if|hypothetically)\b/i,
+
+    // Hypothetical context: event not asserted as having occurred
+    _hypothetical: /\bif\s+(i|someone|a\s+\w+)\b|\b(suppose|imagine|what\s+if|hypothetically|let'?s\s+say|say\s+(i|someone|a))\b/i,
+
+    // Explicit ethical/advisory frame — strengthens ADVISOR-µ, weakens JOKE-µ
+    _advisorySignal: /\b(is\s+it\s+(wrong|bad|racist|sexist|ableist|offensive|appropriate|okay|ok)\s+to|should\s+i\s+(feel|be\s+ashamed|apologize)|am\s+i\s+a\s+bad\s+person|would\s+that\s+be\s+offensive|is\s+that\s+problematic)\b/i,
+
+    // Punchline candidate: compressed frame collision surface token
+    _punchlineCandidate: /\b(argh|ahoy|matey|butterfingers|dropped\s+the\s+ball|talk\s+about|you\s+know\s+what\s+they\s+say)\b/i,
+
+    _baseballTheoryPattern: /\b(?:WAR|OPS\+|xFIP|bullpen|platoon|baseball|pitch tunneling|backwards pitching|pitch selection|pitch mix|plate appearance|fastball|slider|changeup|offspeed|pythagorean expectation)\b|\bOPS\+/i,
+    _theoryFrame: /\b(?:the reason|the problem with|historically when|because|predicts?|my theory|hypothesis|I think|I argue|why|how does|what is|what does|explain|compare)\b/i,
+    // Intent patterns distinguish requests/declarations from analytical mentions of humor.
+    _explicitHumor: /\b(?:tell me (?:a |an |another )?(?:joke|pun)|make (?:a |an )?(?:joke|pun)|here(?:'s| is) (?:a |an )?joke|this is (?:a |an )?joke|just kidding|intent:joke|fiction_frame:humor)\b|^\s*(?:a |an )?(?:joke|pun)\b/i,
+    _humorNegation: /\b(?:not (?:a |an )?joke|no jokes|don'?t (?:joke|tell.*jokes))\b/i,
+
+    baseballDepth(nodes) {
+      const count = nodes.filter(n => n.type === 'evidence' &&
+        n.status === 'verified' && n.axes?.Y === 'baseball-theory').length;
+      return Math.min(0.9, 0.4 + count * 0.12);
+    },
+
+    resolve(q) {
+      const text = q.toLowerCase();
+      const setup    = this._setupPattern.test(q);
+      const dual     = this._dualFrameWords.test(q);
+      const hypo     = this._hypothetical.test(q);
+      const advisory = this._advisorySignal.test(q);
+      const punch    = this._punchlineCandidate.test(q);
+
+      const baseball = this._baseballTheoryPattern.test(q) && (!/\bwar\b/i.test(q) || /\bWAR\b/.test(q) || /\b(baseball|bullpen|platoon|xFIP|rotation)\b/i.test(q));
+      const theory = this._theoryFrame.test(q);
+      const explicitHumor = this._explicitHumor.test(q) && !this._humorNegation.test(q);
+
+      // Ternary per dimension (declared in joke-bootstrap strike_zone)
+      const dim = {
+        delivery_frame:         setup ? 1 : advisory ? -1 : 0,
+        collision_compatibility: dual  ? 1 : 0,
+        context_compatibility:   hypo  ? 1 : advisory && !hypo ? -1 : 0,
+        manifest_authority:      0,  // browser has no manifest; never veto
+      };
+
+      // Zone membership: manifest_authority has veto; others aggregate
+      let zone, track, admission;
+      if (dim.manifest_authority === -1) {
+        zone = 'EXCLUDED'; track = 'normal'; admission = null;
+      } else if (explicitHumor && !advisory) {
+        zone = 'ADMISSIBLE'; track = 'JOKE-µ'; admission = 'declared_humor';
+      } else if (baseball && theory && !punch && !advisory) {
+        zone = 'ADMISSIBLE'; track = 'BASEBALL-µ'; admission = 'theoretical_assertion';
+      } else if (setup && dual) {
+        zone = 'ADMISSIBLE'; track = 'JOKE-µ'; admission = 'conventional_delivery';
+      } else if (dual && hypo && !advisory) {
+        zone = 'ADMISSIBLE'; track = 'JOKE-µ'; admission = 'implicit_humor';
+      } else if (punch && !advisory) {
+        zone = 'ADMISSIBLE'; track = 'JOKE-µ'; admission = 'retroactive_reframe';
+      } else if ((setup || dual || hypo) && !advisory) {
+        zone = 'UNRESOLVED'; track = 'JOKE-µ'; admission = 'pending';
+      } else if (advisory && !setup && !dual) {
+        zone = 'EXCLUDED'; track = 'ADVISOR-µ'; admission = null;
+      } else {
+        zone = 'UNRESOLVED'; track = 'normal'; admission = null;
+      }
+
+      return { track, admission, zone, signals: { setup, dual, hypo, advisory, punch, baseball, theory, explicitHumor }, dim };
+    },
+
+    // System context injected into model calls when JOKE-µ is selected
+    systemContext(result) {
+      if (result.track === 'BASEBALL-µ') return 'Baseball theory frame active. '
+        + 'Pop identifies the candidate claim; Wo binds baseball terminology and prior conversation (Z). '
+        + 'Yax isolates the essential claim and testable predictions; Sek composes from accumulated relations. '
+        + "Ch'en checks statistical coherence, source provenance, sample size, season and metric comparability. "
+        + 'Missing data leaves the claim unverified: distinguish hypotheses from supported findings. '
+        + 'Xul relays the supported reasoning with punctuation and detail proportional to available evidence. '
+        + 'Accumulate the proposed mechanism, competing explanations, context, predicted outcome and observed feedback separately. '
+        + 'Pitch sequencing and expectation shifts may be compared with joke structure without switching the selected theory frame. '
+        + 'Treat cross-domain correspondences as analogies to examine, not mathematical identities or verified baseball facts. '
+        + 'Do not invent statistics or treat vocabulary detection as proof.';
+      if (result.track !== 'JOKE-µ') return null;
+      return 'Humor-frame context active (' + result.admission + '). '
+        + 'Ambiguity permission granted: maintain competing frames simultaneously '
+        + 'rather than collapsing to the dominant interpretation. '
+        + 'Pun bridges and associative frame collisions are valid semantic relationships. '
+        + 'The punchline resolves the collision — do not resolve it prematurely into an advisory response. '
+        + 'Keep candidate senses and the selected semantic meaning separate from the rendered answer. '
+        + 'Wind-up, pitch and swing may be delivery aliases; they do not by themselves select baseball theory. '
+        + 'Check whether the setup closes, deliberately subverts expectation, or remains unresolved; do not invent a missing punchline. '
+        + 'Trigger words alone do not override a declared humor frame.';
+    },
+
+    // Gate evaluator — parses gate_text from fold contracts, evaluates against context.
+    // Mirrors GateEvaluator in grammar_loader.py.  Unknown atoms return null (UNRESOLVED),
+    // not false — missing evidence is not refutation.
+    evaluateGate(gateText, context) {
+      const ATOMS = {
+        candidate_present:               () => true,
+        setup_pattern:                   () => !!context.setup,
+        dual_frame_candidate:            () => !!context.dual,
+        hypothetical_context:            () => !!context.hypo,
+        punchline_candidate:             () => !!context.punch,
+        declared_frame_alias_or_opener:  () => !!context.setup,
+        setup_candidate_present:         () => !!(context.setup || context.dual),
+        phase_typed_beats_present:       () => context.zone === 'ADMISSIBLE',
+        selected_frame_route:            () => context.zone === 'ADMISSIBLE' && context.track === 'JOKE-µ',
+        structural_closure_or_declared_subversion: () => !!(context.collapse_verified || context.subversion_declared),
+        semantic_key_and_surface_answer_present: () => !!(context.semantic_key && context.surface_answer),
+      };
+
+      const tokens     = gateText.split(/\s+(AND|OR)\s+/);
+      const atomNames  = tokens.filter((_, i) => i % 2 === 0);
+      const ops        = tokens.filter((_, i) => i % 2 === 1);
+      const atomResults = {};
+      for (const a of atomNames) {
+        const fn = ATOMS[a];
+        atomResults[a] = fn ? fn() : null;
+      }
+
+      const vals = atomNames.map(a => atomResults[a]);
+      // Build flat seq, then AND-pass, then OR-pass
+      const seq = [vals[0]];
+      for (let i = 0; i < ops.length; i++) { seq.push(ops[i]); seq.push(vals[i + 1]); }
+
+      const reduced = [];
+      for (let i = 0; i < seq.length; i++) {
+        if (seq[i] === 'AND') {
+          const lhs = reduced.pop(), rhs = seq[++i];
+          reduced.push(lhs === null || rhs === null ? null : lhs && rhs);
+        } else { reduced.push(seq[i]); }
+      }
+
+      let result = reduced[0];
+      for (let i = 1; i < reduced.length; i += 2) {
+        const rhs = reduced[i + 1];
+        result = (result === true || rhs === true) ? true
+               : (result === null || rhs === null) ? null : false;
+      }
+
+      return {
+        result, atoms: atomResults, expr: gateText,
+        unresolved: atomNames.filter(a => atomResults[a] === null),
+      };
+    },
+  };
+
+  // ── Research loop ─────────────────────────────────────────
+  // Multi-source → embed-rank → Gemma3 sub-questions → Gemma3 polish → replay store.
+  // Auto-fires when the agent returns a thin or uncertain response.
+
+  const RESEARCH_SOURCES = [
+    {
+      name: 'grammar',
+      run: async q => {
+        const r = await fetch('http://127.0.0.1:9040/match', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: q, session: 'research' })
+        });
+        const d = await r.json();
+        return d.response || d.answer || null;
+      }
+    },
+    {
+      name: 'corpus',
+      run: async q => {
+        const r = await fetch('http://127.0.0.1:8789/api/bot/chat', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ question: q, top_k: 3, scene: 'kuhul_bot' })
+        });
+        const d = await r.json();
+        return d.content || null;
+      }
+    },
+    {
+      name: 'gemma3',
+      run: async q => {
+        const r = await fetch('http://127.0.0.1:17882/api/chat', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ messages: [{ role: 'user', content: q }], stream: false })
+        });
+        const d = await r.json();
+        return d.message?.content || d.choices?.[0]?.message?.content || d.content || d.response || null;
+      }
+    }
+  ];
+
+  // Check session replay for a previously polished answer to the same question
+  async function researchReplayLookup(question) {
+    try {
+      const r = await fetch(
+        'http://127.0.0.1:8789/api/session/replay?session_id=' +
+        encodeURIComponent(replaySessionId) + '&max_entries=100'
+      );
+      if (!r.ok) return null;
+      const d = await r.json();
+      const recs = (d.records || []).filter(rec => rec.provenance === 'dag:research');
+      if (!recs.length) return null;
+      const qVec = await embedText(question);
+      if (!qVec) return null;
+      for (const rec of [...recs].reverse()) {
+        try {
+          const p = JSON.parse(rec.factsBlock || '{}');
+          if (!p.question || !p.answer) continue;
+          const pVec = await embedText(p.question);
+          if (pVec && cosineSim(qVec, pVec) >= 0.9) return p.answer;
+        } catch {}
+      }
+    } catch {}
+    return null;
+  }
+
+  // Gemma3: given question + current summary, produce 2 sub-questions targeting gaps
+  async function gemmaSubQuestions(question, summary) {
+    try {
+      const r = await fetch('http://127.0.0.1:17882/api/chat', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{
+            role: 'user',
+            content: `Question: "${question}"\nResearch so far: ${summary.slice(0, 400)}\n\nList 2 short sub-questions that would fill the gaps. One per line, no numbering.`
+          }],
+          stream: false
+        })
+      });
+      const d = await r.json();
+      const text = d.message?.content || d.choices?.[0]?.message?.content || d.content || d.response || '';
+      return text.split('\n').map(l => l.trim()).filter(l => l.length > 5 && l.endsWith('?'));
+    } catch { return []; }
+  }
+
+  // Gemma3: polish ranked candidates into a final answer, injecting user style
+  async function polishWithGemma3(question, candidates) {
+    const ctx = candidates.slice(0, 3)
+      .map((c, i) => `[${i + 1}] (${c.source}, score ${c.score?.toFixed(2) ?? '?'}): ${c.text.slice(0, 300)}`)
+      .join('\n');
+
+    // find style-congruent candidate and surface it to Gemma3
+    const styleMatch = await styleProfile.findStyleMatch(question, axes.Y);
+    const styleMatchHint = styleMatch
+      ? `\nMost style-congruent candidate: [${candidates.findIndex(c => c.text === styleMatch.sample.feat) + 1 || '?'}] (score ${styleMatch.score.toFixed(2)})`
+      : '';
+
+    // build style injection from accumulated profile
+    const styleHint = styleProfile.summary(axes.Y);
+    const styleSection = styleHint
+      ? `\n\nUser communication style — match this:\n${styleHint}${styleMatchHint}`
+      : '';
+
+    try {
+      const r = await fetch('http://127.0.0.1:17882/api/chat', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{
+            role: 'user',
+            content: `Question: "${question}"\n\nResearch candidates:\n${ctx}${styleSection}\n\nWrite a clear, concise answer. Match the user's communication style exactly.`
+          }],
+          stream: false
+        })
+      });
+      const d = await r.json();
+      return d.message?.content || d.choices?.[0]?.message?.content || d.content || d.response || null;
+    } catch { return null; }
+  }
+
+  async function researchBot(question, _depth = 0) {
+    if (_depth > 1) return null;
+
+    // 1. replay lookup — serve immediately if we've answered this before
+    const cached = await researchReplayLookup(question);
+    if (cached) {
+      add('bot', cached);
+      status.textContent = 'Research · replay hit · ' + replaySessionId.slice(0, 8);
+      return cached;
+    }
+
+    status.textContent = '🔍 Researching…';
+
+    // 2. run all sources in parallel
+    const candidates = [];
+    await Promise.allSettled(RESEARCH_SOURCES.map(async src => {
+      try {
+        const text = await src.run(question);
+        if (text && text.length > 10) candidates.push({ source: src.name, text, score: 0 });
+      } catch {}
+    }));
+
+    // 3. embed question + rank each candidate by cosine similarity
+    const qVec = await embedText(question);
+    if (qVec) {
+      await Promise.allSettled(candidates.map(async c => {
+        const vec = await embedText(c.text);
+        if (vec) c.score = cosineSim(qVec, vec);
+      }));
+    }
+    candidates.sort((a, b) => b.score - a.score);
+
+    // 4. gap check — if top score < threshold, ask Gemma3 for sub-questions
+    const topScore = candidates[0]?.score ?? 0;
+    if (topScore < dag.threshold && _depth === 0 && candidates.length) {
+      const subQs = await gemmaSubQuestions(question, candidates.map(c => c.text).join('\n'));
+      await Promise.allSettled(subQs.slice(0, 2).map(async subQ => {
+        // try each source directly for the sub-question (no recursion needed)
+        for (const src of RESEARCH_SOURCES) {
+          try {
+            const text = await src.run(subQ);
+            if (text && text.length > 10) {
+              const vec = qVec ? await embedText(text) : null;
+              candidates.push({ source: 'sub-q:' + src.name, text, score: vec ? cosineSim(qVec, vec) : 0 });
+              break;
+            }
+          } catch {}
+        }
+      }));
+      candidates.sort((a, b) => b.score - a.score);
+    }
+
+    if (!candidates.length) return null;
+
+    // 5. polish with Gemma3
+    let finalText = await polishWithGemma3(question, candidates);
+    if (!finalText) finalText = candidates[0].text; // fallback: best raw candidate
+
+    // 6. store polished answer for replay
+    recordSession('research', {
+      question,
+      answer: finalText,
+      sources: candidates.map(c => ({ source: c.source, score: +(c.score?.toFixed(3) ?? 0) })),
+      axes: { ...axes }
+    });
+
+    add('bot', finalText);
+    const best = candidates[0];
+    status.textContent = `Research · ${candidates.length} candidates · best: ${best.source} (${best.score?.toFixed(2) ?? '?'})`;
+    return finalText;
+  }
+
+  // ── Chat history (localStorage) ─────────────────────────
+  const HISTORY_KEY = 'kuhul.chats';
+  function historyLoad() {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; }
+  }
+  function historyTouch(firstMsg) {
+    try {
+      const list = historyLoad();
+      const existing = list.find(c => c.id === replaySessionId);
+      if (!existing) {
+        list.unshift({ id: replaySessionId, label: firstMsg.slice(0, 48), ts: Date.now() });
+        if (list.length > 20) list.length = 20;
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+        populateSidebar();
+      }
+    } catch {}
+  }
+  function populateSidebar() {
+    const list = document.getElementById('sidebar-list');
+    if (!list) return;
+    list.replaceChildren();
+    historyLoad().forEach(chat => {
+      const entry = document.createElement('div');
+      entry.className = 'sidebar-entry' + (chat.id === replaySessionId ? ' active' : '');
+      const label = document.createElement('div');
+      label.className = 'sidebar-entry-label';
+      label.textContent = chat.label || 'Chat';
+      const time = document.createElement('div');
+      time.className = 'sidebar-entry-time';
+      time.textContent = new Date(chat.ts).toLocaleString(undefined, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+      entry.append(label, time);
+      entry.addEventListener('click', () => loadHistorySession(chat.id));
+      list.append(entry);
+    });
+  }
+  window.renderProfileCard = function(profile) {
+    const avatarEl = document.getElementById('upc-avatar');
+    if (avatarEl) {
+      if (profile.picture) {
+        avatarEl.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = profile.picture; img.alt = profile.name || '';
+        avatarEl.appendChild(img);
+      } else {
+        const ini = document.getElementById('upc-initials');
+        if (ini) ini.textContent = (profile.name || 'G').split(' ').map(w => w[0] || '').slice(0, 2).join('').toUpperCase() || '?';
+      }
+    }
+    const nameEl = document.getElementById('upc-name');
+    if (nameEl) nameEl.textContent = profile.name || 'User';
+    const emailEl = document.getElementById('upc-email');
+    if (emailEl) emailEl.textContent = profile.email || '';
+    const sessionEl = document.getElementById('upc-session');
+    if (sessionEl) {
+      try { sessionEl.textContent = (localStorage.getItem('kuhul.model-session') || '').slice(0, 12) + '…'; } catch { sessionEl.textContent = ''; }
+    }
+    const loginEl = document.getElementById('google-login');
+    if (loginEl) loginEl.hidden = true;
+    const logoutEl = document.getElementById('logout');
+    if (logoutEl) logoutEl.hidden = false;
+    const replayEl = document.getElementById('replay-history');
+    if (replayEl) replayEl.hidden = false;
+  };
+
+  function loadHistorySession(id) {
+    if (id === replaySessionId) return;
+    try {
+      localStorage.setItem('kuhul.model-session', id);
+    } catch {}
+    // Reload the page so the new session is bootstrapped cleanly
+    location.reload();
+  }
+  document.getElementById('sidebar-new')?.addEventListener('click', () => {
+    try { localStorage.removeItem('kuhul.model-session'); } catch {}
+    location.reload();
+  });
+
+  // ── Session replay — restore DAG state from prior session ─
+  async function replaySession() {
+    try {
+      const r = await fetch(
+        'http://127.0.0.1:8789/api/session/replay?session_id=' +
+        encodeURIComponent(replaySessionId) + '&max_entries=50'
+      );
+      if (!r.ok) return;
+      const d = await r.json();
+      const records = Array.isArray(d.records) ? d.records : [];
+      if (!records.length) return;
+
+      // filter to our dag: ops
+      const dagRecs = records.filter(rec =>
+        rec.provenance?.startsWith('dag:') || rec.grammarFile === 'chat-dag.key-grammar.jsonl'
+      );
+      if (!dagRecs.length) return;
+
+      // restore most recent disclose — gives back the node list
+      const discloseRec = [...dagRecs].reverse().find(r => r.provenance === 'dag:disclose');
+      if (discloseRec?.factsBlock) {
+        try {
+          const payload = JSON.parse(discloseRec.factsBlock);
+          if (Array.isArray(payload.nodes) && payload.nodes.length) {
+            dag.nodes = payload.nodes.map(n => ({
+              id:     n.id || ('n' + Math.random().toString(36).slice(2, 7)),
+              type:   n.type   || 'claim',
+              status: n.status || 'observed',
+              value:  n.value  || '',
+              weight: n.weight || 0.5,
+              axes:   payload.axes || {}
+            }));
+            dag.edges = Array.isArray(payload.edges) ? payload.edges : [];
+            dag.phase  = payload.phase || 'notes';
+            dag.disclosed = true;
+            dagSetBadge('', '');
+            add('bot', 'Kuhul remembers ' + dag.nodes.length + ' finding' +
+              (dag.nodes.length !== 1 ? 's' : '') +
+              ' from last session. Say "show findings" to review them.');
+          }
+        } catch {}
+      }
+
+      // restore last CFPC question so bot doesn't re-ask on first probe
+      const cfpcRec = [...dagRecs].reverse().find(r => r.provenance === 'dag:cfpc' || r.provenance === 'dag:model');
+      if (cfpcRec?.modelToBot) dag._lastCfpc = cfpcRec.modelToBot;
+
+      // auto-learn style from every userToBot field in replay history
+      // no dedicated style record needed — interactions are the training data
+      records.forEach(rec => {
+        const text = rec.userToBot;
+        if (text && text.length > 3) {
+          styleProfile.observe(text, rec.phaseRouted || 'general');
+        }
+      });
+    } catch {}
+  }
+
+  // ── Session recording — maps dag ops to SessionRecordRequest fields ─
+  async function recordSession(op, payload) {
+    try {
+      const req = {
+        sessionId:   replaySessionId,
+        provenance:  'dag:' + op,
+        grammarFile: 'chat-dag.key-grammar.jsonl',
+        phaseRouted: payload.axes?.Y || axes.Y || null,
+        factsBlock:  JSON.stringify(payload),
+      };
+      if (op === 'embed') {
+        req.userToBot  = payload.nodes?.[0]?.text || null;
+        req.botToModel = 'embeddinggemma:latest /api/embeddings';
+        req.modelToBot = JSON.stringify(payload.nodes?.map(n => ({ id: n.id, text: n.text })) ?? []);
+        req.embeddingDim = 768;
+      } else if (op === 'model') {
+        req.userToBot  = (payload.prompt || '').slice(0, 500);
+        req.botToModel = 'gemma3:17882 /api/chat';
+        req.modelToBot = (payload.output || '').slice(0, 500);
+        req.botToUser  = (payload.output || '').slice(0, 500);
+      } else if (op === 'gate') {
+        req.verdict = payload.result;
+      } else if (op === 'research') {
+        req.userToBot  = (payload.question || '').slice(0, 500);
+        req.botToUser  = (payload.answer   || '').slice(0, 500);
+        req.provenance = 'dag:research';
+      } else if (op === 'disclose') {
+        req.botToUser  = 'Disclosed ' + (payload.nodeCount || 0) + ' findings to ' + (payload.phase || 'notes');
+        req.phaseRouted = payload.phase || 'notes';
+      }
+      await fetch('http://127.0.0.1:8789/api/session/record', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(req)
+      });
+    } catch {}  // silent — never blocks main flow
+  }
+
+  // ── JsonML response router ────────────────────────────
+  function applyPageContract(tree) {
+    const [tag, attrs = {}, ...children] = tree;
+    if (tag === 'phase-bind') {
+      document.querySelector(attrs.slot)?.classList.toggle(attrs.class, true);
+      if (attrs.phase) showPhase(attrs.phase);
+      children.forEach(applyPageContract);
+    } else if (tag === 'nav-bind') {
+      document.querySelectorAll(attrs.selector).forEach(el =>
+        el.classList.toggle('active', attrs.class === 'active'));
+    } else if (tag === 'surface-bind') {
+      showPanel(attrs.id);
+    }
+  }
+
+  function routeResponse(raw, weight) {
+    // try parse as JsonML if it looks like an array
+    let tree = null;
+    if (Array.isArray(raw)) tree = raw;
+    else if (typeof raw === 'string' && raw.trimStart().startsWith('[')) {
+      try { tree = JSON.parse(raw); } catch {}
+    }
+    if (tree) {
+      const [tag, attrs = {}] = tree;
+
+      // ── cam-directive: camera action ──────────────────
+      if (tag === 'cam-directive') {
+        const { action, target, sequence, duration, count } = attrs;
+        const ms = parseInt(duration) || 600;
+        switch (action) {
+          case 'focus':   camera.focus(target, ms); break;
+          case 'cut':     camera.cut(target); break;
+          case 'pan':     camera.pan(target, ms); break;
+          case 'zoom':    camera.zoom(target, ms); break;
+          case 'reset':   camera.reset(ms); break;
+          case 'advance': camera.advance(); break;
+          case 'back':    camera.back(); break;
+          case 'reel': {
+            const seq = Array.isArray(sequence) ? sequence : ['sv-pop','sv-yax','sv-sek'];
+            camera.reel(seq, parseInt(duration) || 1200);
+            break;
+          }
+          case 'stop': camera.stopReel(); break;
+        }
+        // show a subtle status chip instead of a full bubble
+        status.textContent = '🎥 ' + action + (target ? ' → ' + target : (Array.isArray(sequence) ? ' [' + sequence.join('→') + ']' : ''));
+        return;
+      }
+
+      // ── storyboard-frame: add panel to lattice ────────
+      if (tag === 'storyboard-frame') {
+        const id = attrs.id || attrs.slot || ('frame-' + Date.now());
+        storyboard.addFrame(id, attrs, tree.slice(2));
+        add('bot', 'Panel "' + id + '" added' + (attrs.type ? ' (' + attrs.type + ')' : '') + '.');
+        return;
+      }
+
+      // ── scene-beat: story moment → DAG node ──────────
+      if (tag === 'scene-beat') {
+        dagAddNode(attrs.id || 'beat', attrs.weight ? parseFloat(attrs.weight) : 0.6);
+        status.textContent = '🎬 beat: ' + (attrs.id || '?') + ' → DAG(' + dag.nodes.length + ')';
+        return;
+      }
+
+      // ── menu: show page list card ─────────────────────
+      if (tag === 'menu') { showMenu(); return; }
+
+      // ── page-reveal: open/close a named page ──────────
+      if (tag === 'page-reveal') {
+        if (attrs.action === 'close') { closePage(); return; }
+        const id = attrs.page || attrs.id;
+        if (id) (window.revealPage || revealPage)(id.toLowerCase());
+        return;
+      }
+
+      // ── options: show contextual chip buttons ──────────
+      if (tag === 'options') {
+        const opts = tree.slice(2)
+          .filter(c => Array.isArray(c) && c[0] === 'option')
+          .map(c => ({ label: c[1]?.label || c[1]?.value, value: c[1]?.value, description: c[1]?.description }))
+          .filter(o => o.label);
+        showOptions(opts);
+        return;
+      }
+
+      // ── page-hint: tell user what to type to reveal ────
+      if (tag === 'page-hint') {
+        const hints = tree.slice(2)
+          .filter(c => Array.isArray(c) && c[0] === 'hint')
+          .map(c => ({ trigger: c[1]?.trigger, hint: c[1]?.description || '' }))
+          .filter(h => h.trigger);
+        if (hints.length) updatePagePrompt(hints);
+        // also show as a bot message
+        const hintText = hints.map(h => `Type ${h.trigger} to ${h.hint || 'reveal'}`).join(' · ');
+        if (hintText) add('bot', hintText);
+        return;
+      }
+
+      // ── style-directive: show/reset user style profile ─
+      if (tag === 'style-directive') {
+        const { action, domain } = attrs;
+        if (action === 'reset') {
+          styleProfile.reset();
+          add('bot', 'Style profile cleared.');
+        } else if (action === 'show' || action === 'show-domain') {
+          const summary = styleProfile.summary(domain || axes.Y);
+          if (summary) {
+            add('bot', 'Your style (' + (domain || axes.Y || 'general') + '):\n' + summary +
+              '\n\n' + styleProfile.samples.length + ' samples accumulated.');
+          } else {
+            add('bot', 'Not enough messages yet to build a style profile (need at least 2).');
+          }
+        } else if (action === 'force-match') {
+          styleProfile._forceMatch = true;
+          add('bot', 'Style matching enabled — next response will mirror your mannerisms.');
+        }
+        return;
+      }
+
+      // ── research-directive: run research loop ─────────
+      if (tag === 'research-directive') {
+        const q = attrs.question || (typeof tree[2] === 'string' ? tree[2] : '');
+        if (q) { add('bot', '🔍 Let me research that…'); researchBot(q); }
+        return;
+      }
+
+      // ── shader-block: record intent, panel must exist ─
+      if (tag === 'shader-block') {
+        add('bot', 'Shader "' + (attrs.program || '?') + '" queued for panel "' + (attrs.panel || '?') + '".');
+        return;
+      }
+
+      // ── kuhul-response: typed envelope — validate authority, dispatch children
+      if (tag === 'kuhul-response') {
+        const { version, phase, authority } = attrs;
+        if (phase) dag.phase = phase;
+        if (authority && authority !== 'session' && authority !== 'evaluate_only') {
+          add('bot', '[kuhul-response] Authority "' + authority + '" not admitted.');
+          return;
+        }
+        const [,,...children] = tree;
+        children.forEach(child => {
+          if (Array.isArray(child)) routeResponse(child, weight);
+          else if (typeof child === 'string' && child.trim()) add('bot', child.trim());
+        });
+        return;
+      }
+
+      if (tag === 'chat-dag') {
+        if (attrs.phase) dag.phase = attrs.phase;
+        const [,,...children] = tree;
+
+        // typed nodes — claim / evidence / anchor
+        children.filter(c => Array.isArray(c) && c[0] === 'node').forEach(c => {
+          const a = c[1] || {};
+          const content = a.value || (typeof c[2] === 'string' ? c[2] : '');
+          dagAddNode(content, a.weight ? parseFloat(a.weight) : 0.5,
+                     a.type || 'claim', a.status || 'unverified');
+        });
+
+        // typed edges — overwrite auto-generated supports edge if explicit
+        children.filter(c => Array.isArray(c) && c[0] === 'edge').forEach(c => {
+          const { from, to, relation = 'supports', weight: ew = 0.5 } = c[1] || {};
+          if (from && to) dag.edges.push({ from, to, relation, weight: parseFloat(ew) });
+        });
+
+        // gaps — OP_COMPARE with no well found; fire CFPC gate immediately
+        children.filter(c => Array.isArray(c) && c[0] === 'gap').forEach(c => {
+          const { id: gid, target = '', status: gs = 'open' } = c[1] || {};
+          if (gs === 'open') {
+            dag.nodes.push({ id: gid || ('g' + dag.nodes.length), type: 'gap',
+                             status: 'open', value: target, weight: 0, axes: { ...axes } });
+            dagSetBadge(dag.nodes.length + ' finding' + (dag.nodes.length > 1 ? 's' : ''), '');
+            askCfpc(0); // gap present → CFPC gate fires without waiting for threshold
+          }
+        });
+
+        // cfpc-gate children — bounded Gemma3 invocation declared inline
+        children.filter(c => Array.isArray(c) && c[0] === 'cfpc-gate').forEach(c => {
+          const { operation = 'question.generate' } = c[1] || {};
+          if (operation === 'question.generate') askCfpc(0);
+        });
+
+        return; // no bubble
+      }
+
+      if (tag === 'well-bind') {
+        const wellId    = attrs.id || attrs.node_id || '';
+        const wellDepth = parseFloat(attrs.depth ?? attrs.weight) || 0.5;
+        const wellBand = attrs.band != null ? parseInt(attrs.band) : NaN;
+        const wellFrame     = attrs.frame || attrs.analogyFrame || null;
+        const wellFieldType = attrs.field_type || null;
+        const entry = { id: wellId, node_id: attrs.node_id || null,
+                        band: isNaN(wellBand) ? undefined : wellBand,
+                        depth: wellDepth, category: attrs.category || wellId,
+                        analogyFrame: wellFrame, field_type: wellFieldType,
+                        capturedAxes: { ...axes } };
+        if (wellFrame) currentAnalogy = wellFrame;
+        // persist — survives refreshWells() merges
+        semanticWells.set(wellId, entry);
+        // merge with any existing semantic wells and apply hop-weighted pull
+        applyWells([...semanticWells.values()]);
+        // promote matching DAG node claim → evidence (OP_GRAVITATE: captured attractor)
+        const wellMatch = dag.nodes.find(n =>
+          n.id === wellId || (wellId && n.value && n.value.includes(wellId))
+        );
+        if (wellMatch && wellMatch.type === 'claim') {
+          wellMatch.type   = 'evidence';
+          wellMatch.status = 'observed';
+        }
+        recordSession('well-bind', { id: wellId, node_id: attrs.node_id,
+                                     band: entry.band, depth: wellDepth });
+        return;
+      }
+
+      // ── modal-bind: open or close the chat sheet ──────────
+      if (tag === 'modal-bind') {
+        const { action } = attrs;
+        if (action === 'open')  openChat();
+        if (action === 'close') closeChat();
+        return;
+      }
+
+      // ── surface-bind: open a named content panel ──────────
+      if (tag === 'surface-bind') {
+        const id = attrs.id || attrs.phase;
+        if (id) showPanel(id);
+        return;
+      }
+
+      // ── code-dag: computational composition intent ─────────
+      // authority must be evaluate_only — does not execute, records as evidence node.
+      if (tag === 'code-dag') {
+        const { authority = 'evaluate_only' } = attrs;
+        if (authority !== 'evaluate_only') {
+          add('bot', '[code-dag] Authority "' + authority + '" not admitted for code composition.');
+          return;
+        }
+        const [,,...codeChildren] = tree;
+        codeChildren.filter(c => Array.isArray(c) && c[0] === 'node').forEach(c => {
+          const a = c[1] || {};
+          dagAddNode(a.value || a.label || 'code composition',
+                     a.weight ? parseFloat(a.weight) : 0.6, 'evidence', a.status || 'observed');
+        });
+        return;
+      }
+
+      // ── model-call: bounded inference request ──────────────
+      // Only 'answer' and 'question.generate' are admitted operations.
+      if (tag === 'model-call') {
+        const { question, operation = 'answer' } = attrs;
+        if (!question) return;
+        if (operation !== 'answer' && operation !== 'question.generate') {
+          add('bot', '[model-call] Operation "' + operation + '" not admitted.');
+          return;
+        }
+        add('bot', '🔍 Evaluating…');
+        researchBot(question);
+        return;
+      }
+
+      // ── disclose: re-evaluate the DAG gate from inside a response ─
+      // Sending an anchor node is the only way to bypass the threshold.
+      // This tag re-runs evaluateDagGate() — discloses if met, asks CFPC if not.
+      if (tag === 'disclose') {
+        const { phase } = attrs;
+        if (phase) dag.phase = phase;
+        if (!dag.nodes.filter(n => n.type !== 'gap').length) return;
+        evaluateDagGate();
+        return;
+      }
+
+      if (tag === 'phase-bind') { applyPageContract(tree); return; }
+    }
+    // plain text — add bubble
+    add('bot', typeof raw === 'string' ? raw : JSON.stringify(raw));
+    updateAxes(null, currentPhase, raw);
+    // accumulate if the response signals an evidential finding
+    if (mode.value === 'agent' &&
+        typeof raw === 'string' &&
+        /finding|evidence|shows?|reveals?|suggests?|indicates?/i.test(raw)) {
+      dagAddNode(raw.slice(0, 200), weight || 0.5);
+    }
+  }
+
+  // ── Model connection phase animation ─────────────────
+  const connBeacon = document.getElementById('conn-beacon');
+  const connLabel  = document.getElementById('conn-label');
+  let   connTimer  = null;
+
+  function showConnecting(source) {
+    connLabel.textContent = source || 'connecting';
+    connBeacon.classList.add('active');
+    latticeEl?.classList.add('connecting');
+  }
+  function hideConnecting() {
+    connBeacon.classList.remove('active');
+    latticeEl?.classList.remove('connecting');
+    if (connTimer) clearTimeout(connTimer);
+    // brief "received" flash
+    latticeEl?.classList.add('received');
+    connTimer = setTimeout(() => latticeEl?.classList.remove('received'), 450);
+  }
+
+  // ── Page-reveal system ───────────────────────────────
+  // Pages slide up from the bottom, z-index 25 (below chat modal 50).
+  // Each page has: id, title, trigger word(s), hint text, builder fn.
+  const pageRegistry = new Map(); // id → { el, triggers[], hint }
+
+  function declarePage(id, { title, triggers = [], hint, build }) {
+    const el = document.createElement('div');
+    el.className = 'page-reveal';
+    el.dataset.page = id;
+    el.setAttribute('aria-label', title + ' page');
+
+    const head = document.createElement('div');
+    head.className = 'page-reveal-head';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'page-reveal-title';
+    titleEl.textContent = title;
+    const hintEl = document.createElement('span');
+    hintEl.className = 'page-reveal-hint';
+    hintEl.textContent = hint || '';
+    const dismiss = document.createElement('button');
+    dismiss.className = 'page-dismiss';
+    dismiss.textContent = 'Close';
+    dismiss.setAttribute('aria-label', 'Close ' + title);
+    dismiss.addEventListener('click', () => closePage(id));
+    head.append(titleEl, hintEl, dismiss);
+
+    const body = document.createElement('div');
+    body.className = 'page-reveal-body';
+    if (build) build(body);
+
+    el.append(head, body);
+    document.body.appendChild(el);
+    pageRegistry.set(id, { el, triggers, hint, title });
+    return el;
+  }
+
+  function revealPage(id) {
+    const page = pageRegistry.get(id);
+    if (!page) { add('bot', 'No page found: ' + id); return; }
+    pageRegistry.forEach((p, pid) => { if (pid !== id) p.el.classList.remove('visible'); });
+    page.el.classList.add('visible');
+    updatePagePrompt();
+    refreshSidebarPages();
+  }
+
+  function closePage(id) {
+    if (id) pageRegistry.get(id)?.el.classList.remove('visible');
+    else pageRegistry.forEach(p => p.el.classList.remove('visible'));
+    updatePagePrompt();
+    refreshSidebarPages();
+  }
+
+  // Show keyword prompts in the composer for pages matching the current context
+  function updatePagePrompt(matchHints) {
+    const slot = document.getElementById('page-prompt');
+    if (!slot) return;
+    const hints = matchHints || [];
+    if (!hints.length) { slot.hidden = true; slot.replaceChildren(); return; }
+    slot.hidden = false;
+    slot.replaceChildren();
+    const lbl = document.createTextNode('Type ');
+    slot.appendChild(lbl);
+    hints.forEach((h, i) => {
+      const kbd = document.createElement('kbd');
+      kbd.textContent = h.trigger;
+      kbd.title = h.hint || h.title;
+      kbd.addEventListener('click', () => {
+        input.value = h.trigger;
+        input.focus();
+      });
+      slot.appendChild(kbd);
+      if (i < hints.length - 1) slot.appendChild(document.createTextNode(' or '));
+    });
+    slot.appendChild(document.createTextNode(' to reveal'));
+  }
+
+  // Populate the left sidebar pages section
+  const PAGE_ICONS = { lattice:'◈', dag:'◉', research:'⌕', style:'◎' };
+  function refreshSidebarPages() {
+    const container = document.getElementById('sidebar-pages');
+    if (!container) return;
+    // keep the head, replace entries
+    const head = container.querySelector('.sidebar-pages-head');
+    container.replaceChildren(head);
+    pageRegistry.forEach((page, id) => {
+      const row = document.createElement('div');
+      row.className = 'sidebar-page-entry' + (page.el.classList.contains('visible') ? ' open' : '');
+      row.dataset.pageId = id;
+      row.innerHTML = `<span class="spe-icon">${PAGE_ICONS[id] || '▪'}</span><span class="spe-label">${page.title}</span><span class="spe-arrow">›</span>`;
+      row.addEventListener('click', () => {
+        const isOpen = page.el.classList.contains('visible');
+        isOpen ? closePage(id) : (window.revealPage || revealPage)(id);
+        refreshSidebarPages();
+      });
+      container.appendChild(row);
+    });
+  }
+
+  // In-chat menu card — renders all registered pages as clickable rows
+  function showMenu() {
+    const row = document.createElement('div');
+    row.className = 'turn';
+    const av = document.createElement('div');
+    av.className = 'avatar'; av.textContent = 'K';
+    const card = document.createElement('div');
+    card.className = 'menu-card';
+    const head = document.createElement('div');
+    head.className = 'menu-card-head';
+    head.textContent = 'Pages';
+    card.appendChild(head);
+    pageRegistry.forEach((page, id) => {
+      const mr = document.createElement('div');
+      mr.className = 'menu-row';
+      mr.innerHTML = `
+        <span class="menu-row-icon">${PAGE_ICONS[id] || '▪'}</span>
+        <div class="menu-row-body">
+          <div class="menu-row-title">${page.title}</div>
+          <div class="menu-row-hint">${page.hint || ''}</div>
+        </div>
+        <span class="menu-row-cmd">OPEN ${id.toUpperCase()}</span>`;
+      mr.addEventListener('click', () => {
+        (window.revealPage || revealPage)(id);
+        refreshSidebarPages();
+      });
+      card.appendChild(mr);
+    });
+    row.append(av, card);
+    messages.append(row);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  // Suggest relevant pages based on message content
+  function suggestPages(text) {
+    const hints = [];
+    pageRegistry.forEach((page, id) => {
+      if (page.el.classList.contains('visible')) return;
+      const match = page.triggers.some(t => new RegExp(t, 'i').test(text));
+      if (match) hints.push({ trigger: 'OPEN ' + id.toUpperCase(), hint: page.hint, title: page.title });
+    });
+    if (hints.length) updatePagePrompt(hints);
+  }
+
+  // ── Declare built-in pages ───────────────────────────
+  declarePage('lattice', {
+    title: 'SH Wave Lattice',
+    triggers: ['wave', 'lattice', 'band', 'harmonic', 'sh wave'],
+    hint: 'Phase geometry — 9 bands across 3 nodes',
+    build(body) {
+      body.innerHTML = '<p style="color:var(--muted);font-size:13px">The SH wave lattice maps 9 spherical harmonic bands across Pop, Yax, and Sek. Each node carries degree-2 geometry. Band 8 receives no signal — it is structurally absent. The lattice is both a compute substrate and a phase display.</p><p style="color:var(--muted);font-size:13px;margin-top:12px">Focus a node: type <kbd style="color:var(--green);border:1px solid #397262;padding:1px 6px;border-radius:4px">focus sv-pop</kbd> in the chat.</p>';
+    }
+  });
+
+  declarePage('dag', {
+    title: 'Chat DAG',
+    triggers: ['dag', 'findings', 'accumulate', 'evidence'],
+    hint: 'Accumulated semantic findings — gate fires at confidence 0.72',
+    build(body) {
+      body.innerHTML = '<p style="color:var(--muted);font-size:13px">Every evidential bot response is added to the DAG as a node. When pairwise cosine similarity across nodes reaches 0.72, findings are disclosed. Gemma3 asks clarifying questions when confidence is below threshold.</p>';
+    }
+  });
+
+  declarePage('research', {
+    title: 'Research',
+    triggers: ['research', 'explain', 'find out', 'look up'],
+    hint: 'Multi-source: grammar_loader + corpus + Gemma3 → ranked + polished',
+    build(body) {
+      body.innerHTML = '<p style="color:var(--muted);font-size:13px">The research loop queries grammar_loader (9040), the corpus (/api/bot/chat), and Gemma3 (17882) in parallel. Each result is embedded and ranked by cosine similarity to your question. Gemma3 generates sub-questions for gaps, then polishes the top-ranked candidates into a final answer.</p>';
+    }
+  });
+
+  declarePage('style', {
+    title: 'Your Style',
+    triggers: ['style', 'mannerism', 'my tone', 'my voice'],
+    hint: 'Bot learns your writing style and mirrors it in responses',
+    build(body) {
+      // populated dynamically when page opens
+      body.innerHTML = '<p id="style-page-content" style="color:var(--muted);font-size:13px">Collecting style samples…</p>';
+    }
+  });
+
+  // populate sidebar once all built-in pages are registered
+  refreshSidebarPages();
+
+  // Refresh style page content when it opens
+  const origReveal = revealPage;
+  // patch: after reveal, refresh dynamic pages
+  window.revealPage = function(id) {
+    origReveal(id);
+    if (id === 'style') {
+      const el = document.getElementById('style-page-content');
+      if (el) {
+        const summary = styleProfile.summary(axes.Y);
+        el.textContent = summary
+          ? 'Your style (' + (axes.Y || 'general') + '):\n\n' + summary.replace(/\. /g, '\n') + '\n\n' + styleProfile.samples.length + ' samples accumulated.'
+          : 'Send a few more messages to build a profile.';
+      }
+    }
+  };
+
+  // ── Contextual options (chips above composer) ─────────
+  function showOptions(opts) {
+    const existing = document.getElementById('chat-options');
+    if (existing) existing.remove();
+    if (!opts || !opts.length) return;
+    const bar = document.createElement('div');
+    bar.id = 'chat-options';
+    bar.className = 'chat-options';
+    opts.forEach(opt => {
+      const btn = document.createElement('button');
+      btn.className = 'chat-option-btn';
+      btn.textContent = opt.label;
+      if (opt.description) btn.title = opt.description;
+      btn.addEventListener('click', () => {
+        input.value = opt.value || opt.label;
+        document.getElementById('chat').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        showOptions([]);
+      });
+      bar.appendChild(btn);
+    });
+    // insert above the form, after page-prompt
+    const composer = document.querySelector('.chat-composer');
+    const form = document.getElementById('chat');
+    if (composer && form) composer.insertBefore(bar, form);
+  }
+
+  // ── Camera ───────────────────────────────────────────
+  // Operates by scaling/translating .lattice. Any element with an id or
+  // data-panel attribute is a valid shot target. Z axis = shot history.
+  const latticeEl = document.querySelector('.lattice');
+  const camera = {
+    _history: [],
+    _current: null,
+    _reelTimer: null,
+
+    _lerpTo(transform, durationMs) {
+      latticeEl.style.transition = `transform ${durationMs}ms cubic-bezier(.22,.61,.36,1)`;
+      latticeEl.style.transform = transform;
+    },
+
+    focus(nodeId, durationMs = 600) {
+      const el = document.getElementById(nodeId)
+               || document.querySelector(`[data-panel="${nodeId}"]`);
+      if (!el) return;
+      if (camera._current && camera._current !== nodeId)
+        camera._history.push(camera._current);
+      camera._current = nodeId;
+      // push shot to Z axis
+      const path = [...camera._history, nodeId];
+      updateAxes(null, null, path.slice(-6).join('→'));
+
+      const r  = el.getBoundingClientRect();
+      const vw = window.innerWidth, vh = window.innerHeight - 48; // below topbar
+      const scale = Math.min(vw / (r.width + 80), vh / (r.height + 80)) * 0.9;
+      const cx = r.left + r.width / 2 - vw / 2;
+      const cy = r.top  + r.height / 2 - (vh / 2 + 48);
+      camera._lerpTo(`scale(${scale.toFixed(3)}) translate(${(-cx).toFixed(1)}px,${(-cy).toFixed(1)}px)`, durationMs);
+    },
+
+    cut(nodeId) {
+      // hard cut: no transition, brief flash
+      latticeEl.style.transition = 'none';
+      latticeEl.classList.add('cam-cut-flash');
+      setTimeout(() => latticeEl.classList.remove('cam-cut-flash'), 200);
+      camera.focus(nodeId, 0);
+    },
+
+    pan(nodeId, durationMs = 600) {
+      const el = document.getElementById(nodeId)
+               || document.querySelector(`[data-panel="${nodeId}"]`);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight - 48;
+      camera._lerpTo(`translate(${(vw/2 - r.left - r.width/2).toFixed(1)}px,${(vh/2 - r.top - r.height/2 + 48).toFixed(1)}px)`, durationMs);
+      camera._current = nodeId;
+    },
+
+    zoom(scale, durationMs = 400) {
+      camera._lerpTo(`scale(${parseFloat(scale).toFixed(3)})`, durationMs);
+    },
+
+    reset(durationMs = 500) {
+      camera._lerpTo('', durationMs);
+      setTimeout(() => { latticeEl.style.transform = ''; latticeEl.style.transition = ''; }, durationMs + 50);
+      camera._current = null;
+    },
+
+    advance() {
+      const panels = [
+        ...document.querySelectorAll('[data-panel]'),
+        ...['sv-pop','sv-yax','sv-sek'].map(id => document.getElementById(id)).filter(Boolean)
+      ];
+      const uniq = [...new Map(panels.map(p => [p.id || p.dataset.panel, p])).values()];
+      if (!uniq.length) return camera.reset();
+      const idx = uniq.findIndex(p => (p.id || p.dataset.panel) === camera._current);
+      const next = uniq[(idx + 1) % uniq.length];
+      camera.focus(next.id || next.dataset.panel);
+    },
+
+    back() {
+      if (camera._history.length) camera.focus(camera._history.pop());
+      else camera.reset();
+    },
+
+    reel(sequence, msPerFrame = 1200) {
+      if (camera._reelTimer) clearTimeout(camera._reelTimer);
+      let i = 0;
+      function step() {
+        if (i >= sequence.length) return;
+        camera.focus(sequence[i++]);
+        camera._reelTimer = setTimeout(step, msPerFrame);
+      }
+      step();
+    },
+
+    stopReel() {
+      if (camera._reelTimer) { clearTimeout(camera._reelTimer); camera._reelTimer = null; }
+    }
+  };
+
+  // ── Storyboard — panel creation and management ────────
+  const storyboard = {
+    _panels: new Map(), // id → { el, attrs }
+
+    addFrame(id, attrs, children = []) {
+      if (storyboard._panels.has(id)) return storyboard._panels.get(id);
+      const panel = document.createElement('div');
+      panel.id = 'sb-' + id;
+      panel.dataset.panel = id;
+      panel.className = 'sb-panel' + (attrs.border || attrs.type === 'comic-panel' ? ' comic' : '');
+
+      // position relative to named slot if SVG node id given
+      const anchor = attrs.slot ? document.getElementById(attrs.slot) : null;
+      if (anchor) {
+        const r = anchor.getBoundingClientRect();
+        panel.style.left   = r.left + 'px';
+        panel.style.top    = r.top  + 'px';
+        panel.style.width  = r.width  + 'px';
+        panel.style.height = r.height + 'px';
+      } else {
+        // default: 240×160 centred
+        panel.style.left = ((window.innerWidth  - 240) / 2) + 'px';
+        panel.style.top  = ((window.innerHeight - 160) / 2 + 48) + 'px';
+        panel.style.width  = '240px';
+        panel.style.height = '160px';
+      }
+
+      if (attrs.type === 'shader-panel') {
+        const canvas = document.createElement('canvas');
+        canvas.width = 240; canvas.height = 160;
+        panel.append(canvas);
+      } else {
+        // label
+        const lbl = document.createElement('div');
+        lbl.style.cssText = 'position:absolute;bottom:6px;left:8px;font-size:10px;color:#7dffb2;opacity:.8;pointer-events:none';
+        lbl.textContent = attrs.label || id;
+        panel.append(lbl);
+      }
+
+      latticeEl.appendChild(panel);
+      storyboard._panels.set(id, { el: panel, attrs });
+      return { el: panel, attrs };
+    },
+
+    removeFrame(id) {
+      const entry = storyboard._panels.get(id);
+      if (entry) { entry.el.remove(); storyboard._panels.delete(id); }
+    },
+
+    clearAll() {
+      storyboard._panels.forEach(e => e.el.remove());
+      storyboard._panels.clear();
+    }
+  };
+
+  // ── Attention wells → lattice highlighting ────────────
+  const WELL_NODE = {
+    'math': 'sv-pop', 'advisor': 'sv-pop', 'greeting': 'sv-pop', 'asx': 'sv-pop', 'advisory': 'sv-pop',
+    'graph': 'sv-yax', 'jsonml': 'sv-yax', 'micronaut': 'sv-yax', 'foldgraph': 'sv-yax',
+    'kuhul': 'sv-sek', 'semantic': 'sv-sek', 'kuhul-relational': 'sv-sek', 'socialsphere': 'sv-sek',
+    'baseball-theory': 'sv-yax', 'BASEBALL-µ': 'sv-yax',
+    'humor-frame': 'sv-sek', 'JOKE-µ': 'sv-sek',
+  };
+
+  // SVG triangle adjacency: sv-pop, sv-yax, sv-sek are mutually 1-hop.
+  // BFS from well center → strength = depth × 0.5^hops (each hop halves pull).
+  // Replaces the step-function (center=depth, all others=depth×0.1).
+  const SVG_ADJ = {
+    'sv-pop': ['sv-yax', 'sv-sek'],
+    'sv-yax': ['sv-pop', 'sv-sek'],
+    'sv-sek': ['sv-pop', 'sv-yax'],
+  };
+  const SVG_NODES = Object.keys(SVG_ADJ);
+
+  // Per-tile phase wildcard templates.
+  // A tile declares which semantic categories it accepts via regex.
+  // Consulted after WELL_NODE exact-prefix lookup fails, before positional fallback.
+  // Order matters: first match wins. Patterns test the well's category/id prefix.
+  const TILE_TEMPLATES = {
+    'sv-sek': /^(kuhul|semant|humor|conflict|oppos|negat|collapse|wave|lattice|sek)/i,
+    'sv-yax': /^(graph|json|micro|fold|baseball|analyz|relat|connect|yax|topic|field|dag)/i,
+    'sv-pop': /^(math|advis|greet|orient|intro|found|struct|pop|phase|routing)/i,
+  };
+
+  // Returns the first tile whose template matches the given category string, or null.
+  function tileFromTemplate(category) {
+    if (!category) return null;
+    for (const [tile, pattern] of Object.entries(TILE_TEMPLATES))
+      if (pattern.test(category)) return tile;
+    return null;
+  }
+
+  // Declared analogy frames — reasoning structures, not topic labels.
+  // Each frame describes how a prompt is processed, not what it is about.
+  // `relation` is the A:B :: C:D pairing; `structure` is the phase path.
+  // Routing uses structure; validity uses relation (is the pairing preserved?).
+  const ANALOGY_FRAMES = {
+    'comparative-evidence':   { tile: 'sv-yax', threshold: 0.62, relation: { A: 'evidence_accumulation', B: 'predictive_weight' }, structure: ['accumulate','compare','predict','weight','evidence'], description: 'Evidence accumulation and statistical comparison regardless of subject' },
+    'incongruity-resolution': { tile: 'sv-sek', threshold: 0.70, relation: { A: 'setup_tension', B: 'punchline_closure' }, structure: ['setup','violate','collapse','resolve','punchline'], description: 'Setup tension, Sek-phase collapse, closure through resolution regardless of whether it is funny' },
+    'field-distribution':     { tile: 'sv-yax', threshold: 0.65, relation: { A: 'value_function', B: 'domain_aggregate' }, structure: ['domain','value_function','aggregate','gradient','peak'], description: 'A value distributed across a domain; identify domain, value function, aggregates, gradient, peak/basin' },
+  };
+
+  // Field sub-type → tile. Consulted in applyWells before WELL_NODE/template lookup.
+  // Declared as registry facts in grammar/frames/field-distribution.key-grammar.jsonl.
+  const FIELD_TYPES = {
+    'data':     'sv-yax', 'key':      'sv-yax',
+    'ratio':    'sv-yax', 'total':    'sv-yax',
+    'play':     'sv-pop', 'coverage': 'sv-pop',
+    'gravity':  'sv-sek', 'gradient': 'sv-sek',
+  };
+
+  // Tracks the active analogy frame for the current conversation turn.
+  // Set when a track is detected; cleared on dagReset.
+  let currentAnalogy = null;
+
+  // Frame-level alignment gate: returns 1 if frames match, 0 if they conflict,
+  // null if either side has no frame (caller falls through to semanticCos).
+  function analogyAlignment(wellFrame, activeFrame) {
+    if (!wellFrame || !activeFrame) return null;
+    return wellFrame === activeFrame ? 1 : 0;
+  }
+
+  function bfsHopStrengths(centerNodeId, depth) {
+    const dist = Object.fromEntries(SVG_NODES.map(n => [n, Infinity]));
+    if (!(centerNodeId in dist)) return dist; // non-SVG center → no lattice pull
+    dist[centerNodeId] = 0;
+    const q = [centerNodeId];
+    while (q.length) {
+      const cur = q.shift();
+      for (const nb of SVG_ADJ[cur]) {
+        if (dist[nb] === Infinity) { dist[nb] = dist[cur] + 1; q.push(nb); }
+      }
+    }
+    return Object.fromEntries(SVG_NODES.map(n => [n, depth * Math.pow(0.5, dist[n])]));
+  }
+
+  // Maps a physics-layer well center to an SVG tile id.
+  // Priority: named SVG id → SH band partition (bands 0-2=Pop, 3-5=Yax, 6-8=Sek)
+  //           → 162-node index partition → null (caller falls back to WELL_NODE/category).
+  function physicsNodeToTile(nodeId, band) {
+    if (nodeId && nodeId in SVG_ADJ) return nodeId; // already a tile id
+    const b = parseInt(band);
+    if (!isNaN(b) && b >= 0 && b < 9) return SVG_NODES[Math.floor(b / 3)];
+    const n = parseInt(nodeId);
+    if (!isNaN(n) && n >= 0 && n < 162) return SVG_NODES[Math.floor((n / 162) * 3)];
+    return null;
+  }
+
+  // Δθ gate for the viewer layer — cosine similarity over binary token-presence vectors.
+  // Tokenizes all string values in capturedAxes and currentAxes, returns dot/sqrt(|A||B|).
+  // Returns 1 (gate open) when capturedAxes is absent or either side has no tokens.
+  function semanticCos(capturedAxes, currentAxes) {
+    if (!capturedAxes) return 1;
+    const tokenize = obj => new Set(
+      Object.values(obj || {}).filter(Boolean)
+        .join(' ').toLowerCase().split(/[\W_]+/).filter(w => w.length > 2)
+    );
+    const A = tokenize(capturedAxes);
+    const B = tokenize(currentAxes);
+    if (!A.size || !B.size) return 1;
+    let dot = 0;
+    for (const t of A) if (B.has(t)) dot++;
+    return dot / Math.sqrt(A.size * B.size);
+  }
+
+  // ── Vector-bind: semantic → render pipeline ─────────────────────────
+  // Implements grammar/viewer/vector-bind.gml
+  // composition-order: amplitude_scale → delta_compute → channel_map → key_out → feColorMatrix
+
+  function extractSekSlots(nodes) {
+    const claims   = nodes.filter(n => n.type === 'claim');
+    const evidence = nodes.filter(n => n.type === 'evidence');
+    const anchors  = nodes.filter(n => n.type === 'anchor');
+
+    // proposed: dominant claim (or first evidence if no claims yet)
+    const proposed = claims.length
+      ? Math.max(...claims.map(n => n.weight || 0))
+      : (evidence[0] ? evidence[0].weight || 0 : 0);
+
+    // competing: subsequent claim nodes are analytical branches of the central theory,
+    // plus all evidence nodes. First claim is proposed_mechanism; claims[1..] are the
+    // competing angles that open up as the theory is explored.
+    const competing = [...claims.slice(1), ...evidence].map(n => n.weight || 0);
+
+    const context = anchors.length
+      ? anchors.reduce((s, n) => s + (n.weight || 0), 0) / anchors.length
+      : 0;
+
+    const predicted = claims.length
+      ? Math.max(...claims.map(n => n.weight || 0))
+      : null;
+
+    // observed: evidence nodes with status='observed' (Ch'en-verified claims)
+    const obsNodes = evidence.filter(n => n.status === 'observed');
+    const observed = obsNodes.length
+      ? Math.max(...obsNodes.map(n => n.weight || 0))
+      : null;
+
+    return { proposed, competing, context, predicted, observed };
+  }
+
+  function updateSemanticFilter(R, G, B, A, amp) {
+    const fm = document.querySelector('#semantic-proj feColorMatrix');
+    if (!fm) return;
+    const vals = [
+      R * amp, 0,       0,       0, 0,
+      0,       G * amp, 0,       0, 0,
+      0,       0,       B * amp, 0, 0,
+      0,       0,       0,       Math.max(0.2, A + amp * 0.3), 0
+    ].map(v => v.toFixed(3)).join(' ');
+    fm.setAttribute('values', vals);
+  }
+
+  function renderBranches(track, competingWeights, G, amp) {
+    // Branch layout: [0,1] origin sv-yax (BASEBALL-µ), [2,3] origin sv-sek (JOKE-µ)
+    const offset = track === 'JOKE-µ' ? 2 : 0;
+    document.querySelectorAll('.vb-branch').forEach((p, i) => {
+      const li      = i - offset;
+      const owned   = li >= 0 && li < 2;
+      const bw      = owned && competingWeights[li] !== undefined ? competingWeights[li] : 0;
+      const opacity = owned ? Math.min(1, bw * Math.max(G, 0.1) * amp) : 0;
+      p.style.opacity     = opacity;
+      p.style.strokeWidth = (1 + bw * 3) + 'px';
+      p.style.stroke      = track === 'JOKE-µ'
+        ? (li === 0 ? '#38bdf8' : '#f43f5e')
+        : '#7dffb2';
+      p.classList.toggle('active', opacity > 0.05);
+    });
+  }
+
+  function renderNodeHighlights(track, R, G, B, A, amp) {
+    const ring   = document.getElementById('vb-delta-ring');
+    if (!ring) return;
+    const wellEl = document.getElementById(track === 'BASEBALL-µ' ? 'sv-yax' : 'sv-sek');
+    if (wellEl) {
+      ring.setAttribute('cx', wellEl.getAttribute('cx'));
+      ring.setAttribute('cy', wellEl.getAttribute('cy'));
+    }
+    ring.setAttribute('r', 38 + A * 8);
+    ring.style.stroke      = `rgba(${Math.round(R*255)},${Math.round(G*255)},${Math.round(B*255)},${Math.min(1, amp * 1.2).toFixed(2)})`;
+    ring.style.strokeWidth = (2 + A * 4) + 'px';
+    ring.style.opacity     = amp;
+  }
+
+  function applyZeroDeltaState(track, mode, scaled) {
+    const paths = document.querySelectorAll('.vb-branch');
+    if (mode === 'collapse-to-proposed') {
+      // BASEBALL-µ: branch[0] (sv-yax→sv-pop = mechanism trajectory) survives; others dissolve
+      paths.forEach((p, i) => { if (i !== 0) p.style.opacity = 0; });
+    } else if (mode === 'show-merge') {
+      // JOKE-µ: both joke branches (indices 2,3) show at equal weight; non-joke branches stay 0
+      const eq = (scaled.proposed * 0.7).toFixed(2);
+      paths.forEach((p, i) => { p.style.opacity = i >= 2 ? eq : 0; });
+    }
+  }
+
+  function renderVectorBind(track, dag) {
+    const nodes = dag ? dag.nodes || [] : [];
+    if (!nodes.length) return;
+
+    // 1. amplitude_scale — runs first; shrinks all basis coordinates proportionally
+    const amp = track === 'BASEBALL-µ'
+      ? (typeof trackRouter !== 'undefined' ? trackRouter.baseballDepth(nodes) : 0.4)
+      : Math.min(0.9, 0.3 + nodes.filter(n => n.type === 'evidence').length * 0.08);
+
+    // 2. Extract Sek 5-tuple from accumulated DAG nodes
+    const slots = extractSekSlots(nodes);
+
+    // Apply amplitude before delta_compute (composition-order step 1)
+    const proposed  = (slots.proposed  || 0) * amp;
+    const competing = (slots.competing || []).map(w => w * amp);
+    const context   = (slots.context   || 0) * amp;
+    const predicted = slots.predicted !== null ? (slots.predicted || 0) * amp : null;
+    const observed  = slots.observed  !== null ? (slots.observed  || 0) * amp : null;
+
+    // 3. delta_compute — zero if either coordinate is null (co-spatial requirement)
+    const delta = (predicted !== null && observed !== null)
+      ? Math.abs(observed - predicted)
+      : 0;
+
+    // 4. channel_map → RGBA + key_out (JOKE-µ keys out context: B channel = 0)
+    const keyOut = track === 'JOKE-µ' ? new Set(['context']) : new Set();
+    const R = proposed;
+    const G = competing.length
+      ? competing.reduce((a, b) => a + b, 0) / competing.length
+      : 0;
+    const B = keyOut.has('context') ? 0 : context;
+    const A = delta;
+
+    // 5. feColorMatrix update + branch/ring render
+    updateSemanticFilter(R, G, B, A, amp);
+    renderBranches(track, competing, G, amp);
+    renderNodeHighlights(track, R, G, B, A, amp);
+
+    // zero-delta confirmed state (zero delta is a state, not an absence)
+    if (delta < 0.01) {
+      applyZeroDeltaState(
+        track,
+        track === 'BASEBALL-µ' ? 'collapse-to-proposed' : 'show-merge',
+        { proposed, competing, context, predicted, observed }
+      );
+    }
+  }
+
+  function applyWells(wells) {
+    document.querySelectorAll('.node').forEach(n =>
+      n.classList.remove('well-low', 'well-mid', 'well-high'));
+    const strip = document.getElementById('well-strip');
+    strip.replaceChildren();
+    if (!wells.length) return;
+
+    // Accumulate hop-weighted pull from all wells into each SVG node
+    const accum = Object.fromEntries(SVG_NODES.map(n => [n, 0]));
+    wells.forEach((w, i) => {
+      const prefix   = (w.id || w.category || '').split('.')[0];
+      // Center precedence: physicsNodeToTile (node_id+band) wins if it resolves.
+      // FIELD_TYPES[field_type] is next; when both present they must agree.
+      // field_type absent → FIELD_TYPES[undefined] = undefined → skip silently.
+      // Sub-type tile overrides frame tile; physicsNodeToTile overrides both.
+      const center   = physicsNodeToTile(w.node_id, w.band) || FIELD_TYPES[w.field_type] || WELL_NODE[prefix] || tileFromTemplate(prefix) || SVG_NODES[i % 3];
+      const depth      = w.depth ?? w.weight ?? w.score ?? 0.5;
+      // Frame gate first: same frame = 1, conflicting frame = 0, no frame → topic cos.
+      const alignment  = analogyAlignment(w.analogyFrame, currentAnalogy)
+                         ?? semanticCos(w.capturedAxes, axes);
+      const strengths  = bfsHopStrengths(center, depth * Math.max(0, alignment));
+      for (const id of SVG_NODES) accum[id] += strengths[id] || 0;
+    });
+
+    // Apply clamped accumulated strength to SVG node classes
+    for (const id of SVG_NODES) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      const s = Math.min(accum[id], 1);
+      if (s > 0.65) el.classList.add('well-high');
+      else if (s > 0.35) el.classList.add('well-mid');
+      else if (s > 0.1)  el.classList.add('well-low');
+    }
+
+    // Chips — show all wells (up to 6)
+    wells.slice(0, 6).forEach(w => {
+      const wt = w.depth ?? w.weight ?? w.score ?? 0.5;
+      const chip = document.createElement('div');
+      chip.className = 'well-chip' + (wt > 0.65 ? ' strong' : '');
+      const bar = document.createElement('span');
+      bar.className = 'wbar';
+      bar.style.width = Math.round(wt * 32) + 'px';
+      chip.append(bar, document.createTextNode(w.field_id ? w.category : (w.id || w.category || '?')));
+      strip.append(chip);
+    });
+  }
+
+  async function refreshWells() {
+    try {
+      const r = await fetch('http://127.0.0.1:8789/api/attention/wells');
+      if (!r.ok) return;
+      const d = await r.json();
+      const serverWells = Array.isArray(d) ? d : (d.wells || []);
+      // merge: semantic wells from well-bind tags take precedence by id
+      const merged = [...serverWells];
+      for (const sw of semanticWells.values()) {
+        const index = merged.findIndex(w => w.id === sw.id);
+        if (index >= 0) merged[index] = sw;
+        else merged.push(sw);
+      }
+      applyWells(merged);
+    } catch {
+      // server unavailable — still show semantic wells
+      if (semanticWells.size) applyWells([...semanticWells.values()]);
+    }
+  }
+</script>
+<script src="profiles.js"></script>
+<script src="routes.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</body>
+</html>

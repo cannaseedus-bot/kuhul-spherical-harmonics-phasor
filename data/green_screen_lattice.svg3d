@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg3d version="1.0">
+
+  <!-- Metadata -->
+  <meta
+    name="green_screen_lattice"
+    author="sh-wave-lattice"
+    sh_l="2"
+    description="Green-screen canvas: ChromaKeyOp background composited with SH wave propagation. Two layers: keyed video background (browser) + 162-node SH wave lattice (wave_vm)."
+  />
+
+  <!-- Physics Domain -->
+  <domain
+    type="wave"
+    decay="0.99"
+    coupling="0.05"
+    energy_injection="0.005"
+    propagation="uniform"
+  />
+
+  <!--
+    ChromaKeyOp — declared here; executed by the host browser.
+    authority="declaration_only": svg_compiler skips this block.
+    The feColorMatrix matrix keys out green: alpha row = -0.5*R - 1*G + 0.5*B + 1.
+    Source: kuhul.semantic.svg3d/1 registry, node id=100 (green_screen).
+  -->
+  <filter id="chroma-green" kind="ChromaKeyOp" opcode="chromakey.green.v1"
+          authority="declaration_only" tolerance="0.20" feather="1" invert="0">
+    <feColorMatrix type="matrix"
+      values="1    0    0    0    0
+              0    1    0    0    0
+              0    0    1    0    0
+              -0.5 -1   0.5  0    1"/>
+    <source ref="webcam_feed" kind="video" fallback="static_background"/>
+    <output ref="keyed_background"/>
+  </filter>
+
+  <!--
+    Canvas compositing — two layers assembled by the host (WebView2 / browser).
+    Layer 0: keyed background (video with green keyed out).
+    Layer 1: SH wave lattice nodes (output of wave_vm propagation).
+  -->
+  <canvas id="composite_canvas" layers="2">
+    <layer id="0" kind="keyed_background" source="chroma-green.output" z="0"/>
+    <layer id="1" kind="sh_wave_lattice"  source="sh_propagation.output"  z="1"/>
+  </canvas>
+
+  <!-- Compute Topology — SH degree-2, 162-node geodesic icosphere -->
+  <graph>
+    <!-- Inject into band 2 (l=1,m=0 band of degree-2 SH) at north pole -->
+    <node
+      id="inject_band2"
+      pos="0,0,1"
+      type="inject"
+      band="2"
+      amplitude="1.0"
+      phase="0.0"
+    />
+
+    <!-- Propagate 10 steps through the coupled lattice -->
+    <node
+      id="propagate_10"
+      pos="0,0,0.5"
+      type="propagate"
+      steps="10"
+    />
+
+    <!-- Store field state for attractor matching -->
+    <node
+      id="store_pattern"
+      pos="0,0,0"
+      type="memory"
+    />
+
+    <!-- Probe band 2 at equatorial node -->
+    <node
+      id="read_result"
+      pos="1,0,0"
+      type="probe"
+      band="2"
+    />
+
+    <edge from="inject_band2"  to="propagate_10"  weight="1.0"/>
+    <edge from="propagate_10"  to="store_pattern" weight="1.0"/>
+    <edge from="store_pattern" to="read_result"   weight="1.0"/>
+  </graph>
+
+  <!-- Program Execution -->
+  <program>
+    <inject node="inject_band2" band="2" amplitude="1.0" phase="0.0"/>
+    <propagate steps="10"/>
+    <memory store="true"/>
+    <read node="read_result" band="2"/>
+  </program>
+
+</svg3d>

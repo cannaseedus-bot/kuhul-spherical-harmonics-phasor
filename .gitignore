@@ -1,0 +1,37 @@
+# MSVC build outputs
+build/
+build-kuhul-v3/
+Debug/
+Release/
+*.pdb
+*.obj
+*.ilk
+*.lib
+*.exp
+*.exe
+*.dll
+CMakeCache.txt
+cmake_install.cmake
+*.vcxproj.user
+
+# WebView2 runtime (redistributable, not source)
+webview2_runtime/
+
+# Model weights
+*.safetensors
+
+# Runtime-generated state
+lattice_state.json
+ipc_input.txt
+
+# Demo pipeline outputs
+demo/pipeline_results.json
+demo/pipeline.log
+demo/traces.json
+demo/test_demo.isa
+demo/test_demo.xvmb
+demo/tokens.bin
+
+# Python
+__pycache__/
+*.pyc
